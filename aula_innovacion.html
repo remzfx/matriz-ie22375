@@ -82,7 +82,7 @@
     .card { box-shadow:none; border:0; }
     @page { size: landscape; margin: 8mm; }
   }
-#pane-reportes form{display:grid;gap:1rem}#pane-reportes details{border-top:1px solid #ccd9d2;padding-top:.5rem}#pane-reportes summary{cursor:pointer;font-weight:bold}#pane-reportes textarea{display:block;width:100%;min-height:4rem;border:1px solid #9aa9a4}#pane-reportes h2{font-weight:bold;margin-bottom:1rem}#pane-reportes form>button{justify-self:start}
+#pane-reportes form{display:grid;gap:1rem}#pane-reportes label{min-width:0}#pane-reportes input:not([type=checkbox]),#pane-reportes select,#pane-reportes textarea{width:100%;min-width:0;box-sizing:border-box}#pane-reportes details{border-top:1px solid #ccd9d2;padding-top:.5rem}#pane-reportes summary{cursor:pointer;font-weight:bold}#pane-reportes textarea{display:block;min-height:4rem;border:1px solid #9aa9a4;border-radius:8px;padding:.4rem .6rem}#pane-reportes h2{font-weight:bold;margin-bottom:1rem}#pane-reportes button{min-height:44px;justify-self:start}
 </style>
   <link rel="stylesheet" href="layout-shells.css" />
 <script defer src="aip-reportes.js"></script>
@@ -1765,7 +1765,7 @@ function renderEstadisticasAip(){
   const pct=(a,b)=>b?Math.round(a*100/b)+'%':'—';
   output.append(tablaEstadisticasAip('Cobertura de Secundaria',
     ['Universo','Total institucional','Con atención','Pendientes','Cobertura','Con bloque compatible','Cobertura compatible'],
-    informe.measures.map((m,i)=>[['Docentes','Secciones','Cursos','Combinaciones'][i],m.total,m.attended,m.pending,pct(m.attended,m.total),m.compatible,pct(m.compatibleAttended,m.compatible)])));
+    informe.measures.map((m,i)=>[['Docentes','Cursos','Secciones','Combinaciones'][i],m.total,m.attended,m.pending,pct(m.attended,m.total),m.compatible,pct(m.compatibleAttended,m.compatible)])));
   texto('El universo institucional se toma del horario docente. Los bloques compatibles pueden competir por la misma hora.');
   const sort=f.orden.value;
   const arrange=(rows,label)=>rows.slice().sort((a,b)=>(sort==='pendientes'?a.hours-b.hours:sort==='horas'?b.hours-a.hours:0)||label(a).localeCompare(label(b),'es'));

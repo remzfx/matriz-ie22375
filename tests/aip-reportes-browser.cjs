@@ -1,52 +1,125 @@
 'use strict';
 // Run with a local Playwright installation. Every request is intercepted.
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.AIP_PLAYWRIGHT||'playwright');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),zlib=require('node:zlib');
+const {chromium}=require(process.env.AIP_PLAYWRIGHT||process.env.IE_PLAYWRIGHT_MODULE||'playwright');
+
+function pdfPageCount(buffer){
+ const matches=[...buffer.toString('latin1').matchAll(/\/Type\s*\/Pages\b[\s\S]{0,200}?\/Count\s+(\d+)/g)];
+ assert.ok(matches.length>0,'PDF sin diccionario /Pages');
+ return Math.max(...matches.map(m=>Number(m[1])));
+}
+
+function verifyDocx(buffer){
+ let pos=0;const files=new Map();
+ while(buffer.readUInt32LE(pos)===0x04034b50){
+  const crc=buffer.readUInt32LE(pos+14),csize=buffer.readUInt32LE(pos+18),usize=buffer.readUInt32LE(pos+22),nlen=buffer.readUInt16LE(pos+26);
+  const name=buffer.subarray(pos+30,pos+30+nlen).toString('utf8');
+  const data=buffer.subarray(pos+30+nlen,pos+30+nlen+csize);
+  assert.equal(csize,usize);assert.equal(crc,zlib.crc32(data)>>>0);
+  files.set(name,data);pos+=30+nlen+csize;
+ }
+ assert.equal(buffer.readUInt32LE(buffer.length-22),0x06054b50);
+ const doc=files.get('word/document.xml')?.toString('utf8')||'';
+ assert.match(doc,/r:embed="rId1"/);assert.ok(files.get('word/media/logo.png')?.length>60);
+}
+
 async function run(){
  const browser=await chromium.launch({...(process.env.AIP_BROWSER_PATH?{executablePath:process.env.AIP_BROWSER_PATH}:{channel:'msedge'})});
  const out=process.argv[2];fs.mkdirSync(out,{recursive:true});
  try{
  const ctx=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block'});
- const requests=[];
+ const requests=[],errors=[];
  await ctx.route('**/*',route=>{
   const u=new URL(route.request().url());
-  if(u.hostname==='cdn.tailwindcss.com')return route.fulfill({contentType:'text/javascript',body:fs.readFileSync(process.env.IE_AIP_TAILWIND,'utf8')});
+  if(u.hostname==='cdn.tailwindcss.com')return route.fulfill({contentType:'text/javascript',body:process.env.IE_AIP_TAILWIND?fs.readFileSync(process.env.IE_AIP_TAILWIND,'utf8'):"document.head.insertAdjacentHTML('beforeend','<style>.hidden{display:none!important}</style>')"});
   const file=u.pathname.slice(1)||'aula_innovacion.html';
   if(u.hostname!=='aip.invalid'||!['aula_innovacion.html','layout-shells.css','aip-colegiado.js','aip-distribucion.js','aip-paquete.js','aip-estadisticas.js','aip-reportes.js'].includes(file)){requests.push(file);return route.abort();}
   return route.fulfill({path:path.resolve(file),contentType:file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'text/javascript'});
  });
- const p=await ctx.newPage();p.on('pageerror',e=>console.error(e));
+ const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));
  await p.goto('https://aip.invalid/');
  await p.evaluate(()=>{
   plan={};feriados={};programacionesColegiado=[];colegiado={pri:{},sec:{}};horarioDoc={};plantilla={pri:{},sec:{}};
   for(const n of ['pri','sec'])for(const h of [1,2,3,4])plantilla[n][h]=[0,1,2,3,4];
-  const doc='Profesora de demostración con apellido compuesto',dato={doc,docenteId:'demo',area:'Matemática'};
-  horarioDoc={0:{1:{'1A':dato},2:{'1A':dato}}};
+  const doc1='Profesora de demostración con apellido compuesto',doc2='Profesor de ciencias aplicadas';
+  // 2 teachers, 3 courses (MAT, COM, CYT), 4 sections (1A, 1B, 2A, 2B), 5 combinations.
+  horarioDoc={0:{
+   1:{'1A':{doc:doc1,docenteId:'d1',area:'Matemática'},'1B':{doc:doc1,docenteId:'d1',area:'Comunicación'},'2A':{doc:doc2,docenteId:'d2',area:'Ciencia y Tecnología'}},
+   2:{'1A':{doc:doc1,docenteId:'d1',area:'Matemática'},'1B':{doc:doc1,docenteId:'d1',area:'Comunicación'},'2A':{doc:doc2,docenteId:'d2',area:'Ciencia y Tecnología'}},
+   3:{'2B':{doc:doc2,docenteId:'d2',area:'Matemática'},'1A':{doc:doc2,docenteId:'d2',area:'Ciencia y Tecnología'}}
+  }};
   for(const m of ['03','04']){const fecha=ymd(diasMes('2026-'+m).find(d=>d.getDay()===1));for(const h of [1,2]){
-   setCelda(fecha,'sec',h,{tipo:'grupo',texto:'1A · Matemática · '+doc,seccion:'1A',...dato,manual:true});
+   setCelda(fecha,'sec',h,{tipo:'grupo',texto:'1A · Matemática · '+doc1,seccion:'1A',doc:doc1,docenteId:'d1',area:'Matemática',manual:true});
    setCelda(fecha,'pri',h,{tipo:'grupo',texto:'3° A',manual:true});
   }setCelda(fecha,'sec',3,{tipo:'soporte',texto:'Soporte técnico',manual:true});}
-  document.getElementById('inpMes').value='2026-03';render();showAipTab('reportes');
+  guardar(true,false);
+  document.getElementById('inpMes').value='2026-03';render();
  });
- const snapshot=()=>p.evaluate(()=>JSON.stringify([plan,plantilla,horarioDoc,feriados,colegiado,mesActual()]));
+ const snapshot=()=>p.evaluate(()=>JSON.stringify([plan,plantilla,horarioDoc,feriados,colegiado,programacionesColegiado,exclusionesRondasAip,mesActual(),localStorage.getItem(KEY),localStorage.getItem(CFG_KEY)]));
  const before=await snapshot();
- await p.screenshot({path:path.join(out,'reportes.png')});await p.locator('summary').filter({hasText:'Configuración institucional'}).click();await p.locator('#rep-f2').fill('Institución Educativa de Demostración');await p.locator('#rep-f5').fill('PIP de demostración');
+
+ // Verify Estadísticas AIP screen matches distinct teacher/course/section/combination counts.
+ await p.evaluate(()=>showAipTab('estadisticas'));
+ await p.locator('#filtrosAip select[name=nivel]').selectOption('sec');
+ const screenRows=await p.locator('[aria-label="Cobertura de Secundaria"] tbody tr').evaluateAll(trs=>trs.map(tr=>[tr.cells[0].innerText,Number(tr.cells[1].innerText)]));
+ assert.deepEqual(screenRows,[['Docentes',2],['Cursos',3],['Secciones',4],['Combinaciones',5]]);
+
+ await p.evaluate(()=>showAipTab('reportes'));
+ await p.screenshot({path:path.join(out,'reportes.png')});
+ await p.locator('summary').filter({hasText:'Configuración institucional'}).click();
+ await p.locator('#rep-f2').fill('Institución Educativa de Demostración');
+ await p.locator('#rep-f5').fill('PIP de demostración');
  await p.locator('#rep-logo').setInputFiles({name:'demo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAALElEQVR4nGNUifBnoAZgooopDKMGEQNGA5swGA0jwmA0jAiD0TAiDAZfGAEAFvkA+59AXqYAAAAASUVORK5CYII=','base64')});
- await p.screenshot({path:path.join(out,'configuracion.png')});await p.setViewportSize({width:390,height:844});
- assert.ok(await p.evaluate(()=>document.querySelector('#pane-reportes').getBoundingClientRect().right<=391));
- await p.screenshot({path:path.join(out,'movil.png')});await p.setViewportSize({width:1366,height:900});
+ await p.click('#rep-save');
+ await p.waitForFunction(()=>document.querySelector('#rep-status')?.textContent==='Preferencias guardadas.');
+ await p.screenshot({path:path.join(out,'configuracion.png')});
+
+ // Simulated persistence reload check without mutating institutional data.
+ await p.reload();
+ await p.evaluate(()=>{document.getElementById('inpMes').value='2026-03';render();showAipTab('reportes');});
+ assert.equal(await p.inputValue('#rep-f2'),'Institución Educativa de Demostración');
+ assert.equal(await p.inputValue('#rep-f5'),'PIP de demostración');
+ await p.locator('summary').filter({hasText:'Configuración institucional'}).click();
+
+ await p.setViewportSize({width:390,height:844});
+ const mobileFit=await p.evaluate(()=>{
+  const controls=[...document.querySelectorAll('#pane-reportes input:not([type=checkbox]),#pane-reportes select,#pane-reportes button')].filter(e=>e.offsetParent!==null);
+  return {
+   docWidth:document.documentElement.scrollWidth,
+   allInside:controls.every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=390.5;}),
+   touchButtons:[...document.querySelectorAll('#pane-reportes button')].filter(e=>e.offsetParent!==null).every(e=>e.getBoundingClientRect().height>=43.5)
+  };
+ });
+ assert.ok(mobileFit.docWidth<=390&&mobileFit.allInside&&mobileFit.touchButtons,JSON.stringify(mobileFit));
+ await p.screenshot({path:path.join(out,'movil.png')});
+ await p.setViewportSize({width:1366,height:900});
+
+ const expectedPages={'mensual-A4':2,'mensual-A3':1,'anual':5,'estadistico':2,'actividades':3};
  for(const [name,type,paper] of [['mensual-A4',0,'A4'],['mensual-A3',0,'A3'],['anual',1,'A4'],['estadistico',2,'A4'],['actividades',3,'A4']]){
   await p.selectOption('#rep-tipo',String(type));await p.fill('#rep-months',type?'4,3':'3');await p.selectOption('#rep-paper',paper);
   if(type===3)await p.locator('#rep-text2').evaluate(e=>e.value='Programación de demostración. Ejecución pendiente de verificación.');
   const popup=ctx.waitForEvent('page',{timeout:8000});await p.locator('#pane-reportes form').evaluate(f=>f.requestSubmit());
   const w=await popup.catch(async e=>{throw Error(await p.textContent('#rep-status')||e.message);});await w.waitForSelector('main');
   assert.match(await w.textContent('main'),/Institución Educativa de Demostración/);
-  if(type<2)assert.match(await w.textContent('main'),/Profesora de demostración/);
-  if(type>=2){const download=w.waitForEvent('download');await w.click('#word');await (await download).saveAs(path.join(out,name+'.docx'));}
+  assert.equal(await w.locator('header img').count(),1);
+  if(type<2)assert.match(await w.textContent('main'),/Profesora de demostración con apellido compuesto/);
+  if(type>=2){
+   const repRows=await w.locator('h2:has-text("Secundaria") + table tbody tr').evaluateAll(trs=>trs.map(tr=>[tr.cells[0].innerText,Number(tr.cells[1].innerText)]));
+   assert.deepEqual(repRows,screenRows);
+   const download=w.waitForEvent('download');await w.click('#word');
+   const docxPath=path.join(out,name+'.docx');
+   await (await download).saveAs(docxPath);
+   verifyDocx(fs.readFileSync(docxPath));
+  }
   if(name==='mensual-A4')await w.screenshot({path:path.join(out,'vista-previa.png')});
-  await w.pdf({path:path.join(out,name+'.pdf'),preferCSSPageSize:true,printBackground:true});await w.close();
+  if(name==='mensual-A3')await w.screenshot({path:path.join(out,'vista-previa-A3.png')});
+  const pdfPath=path.join(out,name+'.pdf');
+  await w.pdf({path:pdfPath,preferCSSPageSize:true,printBackground:true});
+  assert.equal(pdfPageCount(fs.readFileSync(pdfPath)),expectedPages[name],'Paginación inesperada en '+name);
+  await w.close();
  }
- assert.equal(await snapshot(),before);assert.deepEqual(requests,[]);console.log('5 documentos verificados; exportaciones locales y calendario intacto.');
+ assert.equal(await snapshot(),before);assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
+ console.log('5 documentos verificados; etiquetas alineadas, paginación A4/A3 exacta, DOCX íntegros y datos institucionales intactos.');
  }finally{await browser.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
