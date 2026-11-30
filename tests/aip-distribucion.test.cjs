@@ -380,3 +380,19 @@ test('an annual plan above the cell limit round-trips through a bounded compact 
  assert.equal(await pack.decode(old),old);
  await assert.rejects(pack.decode({...encoded,data:'invalid!!'}),/no compatible/);
 });
+
+test('pedagogical pairs across each break position earn exactly two hours in the same day and combination',()=>{
+ const html=fs.readFileSync('aula_innovacion.html','utf8');
+ const clock=html.slice(html.indexOf('function toMin('),html.indexOf('const SECS ='));
+ const predicate=html.slice(html.indexOf('function horasConsecutivasSec('),html.indexOf('function seccionAip('));
+ for(const after of [2,3,4,5]){
+  const adjacent=new Function('horario',clock+predicate+'\nreturn horasConsecutivasSec;')({sec:{inicio:'13:00',nHoras:7,recreoDespues:after,recreoMin:30}});
+  assert.ok(adjacent(1,2)&&adjacent(after,after+1));
+  assert.ok(!adjacent(after-1,after+1)&&!adjacent(after,'R')&&!adjacent('R',after+1));
+  const history=pair('2026-03-02',after,'ficticio','EPT','1B');
+  const blocks=motor.completeBlocks(history,adjacent);
+  assert.equal(blocks.length,1);assert.equal(motor.rounds(targetOf(history[0]),blocks).completed.length,1);
+  for(const change of [{date:'2026-03-03'},{teacher:'otro'},{course:'MAT'},{section:'2A'}])
+   assert.equal(motor.completeBlocks([history[0],{...history[1],...change}],adjacent).length,0);
+ }
+});

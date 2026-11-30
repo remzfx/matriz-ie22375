@@ -820,9 +820,9 @@ function armarPrimariaMes(days){
   });
 }
 function horasConsecutivasSec(primera,segunda){
-  const bloques=HSEC();
-  const index=bloques.findIndex(([hora])=>hora===primera);
-  return index>=0&&bloques[index+1]?.[0]===segunda;
+  const horas=horasPed('sec');
+  const index=horas.indexOf(primera);
+  return index>=0&&index+1<horas.length&&horas[index+1]===segunda;
 }
 function seccionAip(value){
   return normDoc(value).replace(/[^0-9A-Z]/g,'').replace(/UNICA$/,'U');
