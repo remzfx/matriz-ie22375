@@ -10,15 +10,22 @@ const AipReportes=(()=>{
  const field=id=>panel().querySelector('#rep-'+id);
  const key='ie22375_aip_presentacion_v1';
  const options=list=>list.map((x,i)=>'<option value="'+i+'">'+esc(x)+'</option>').join('');
+ let savedLogo='';
+ async function logoData(){
+  const file=field('logo').files[0];if(!file)return savedLogo;
+  if(!['image/png','image/jpeg'].includes(file.type)||file.size>1024*1024)throw Error('Usa una insignia PNG o JPEG de hasta 1 MiB.');
+  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('No se pudo leer la insignia.'));reader.onload=()=>resolve(reader.result);reader.readAsDataURL(file);});
+ }
  function init(){
   if(field('tipo'))return;
   let pref={};try{pref=JSON.parse(localStorage.getItem(key))||{};}catch{}
   panel().innerHTML='<h2>Reportes AIP</h2><form><div class="colegiado-fields"><label>Documento<select id="rep-tipo">'+options(tipos)+'</select></label><label>Año escolar<input id="rep-year" type="number" min="2000" max="9999" required></label><label>Meses (ej. 3,5-7)<input id="rep-months" required></label><button type="button" id="rep-anual">Todo el año escolar</button><label>Nivel<select id="rep-level"><option value="ambos">Ambos niveles</option><option value="pri">Primaria</option><option value="sec">Secundaria</option></select></label><label>Papel para calendario<select id="rep-paper"><option>A4</option><option>A3</option></select></label></div><details><summary>Configuración institucional</summary><div class="colegiado-fields">'+campos.map((k,i)=>'<label>'+k+'<input maxlength="250" id="rep-f'+i+'"></label>').join('')+'<label>Insignia (PNG o JPEG)<input id="rep-logo" type="file" accept="image/png,image/jpeg"></label></div><button type="button" id="rep-save">Guardar preferencias en este equipo</button></details><details id="rep-editor"><summary>Editar informe de actividades</summary><p>Registre la ejecución declarada, actividades no realizadas y pendientes de verificación con su sustento.</p>'+partes.map((k,i)=>'<div><label><input id="rep-inc'+i+'" type="checkbox" checked> '+k+'</label><textarea maxlength="12000" id="rep-text'+i+'" aria-label="'+k+'"></textarea></div>').join('')+'<label>Sección adicional (opcional)<input id="rep-extra-title" maxlength="160"></label><textarea id="rep-extra" aria-label="Texto adicional" maxlength="12000"></textarea></details><button class="btn bg-emerald-700 text-white">Vista previa</button><p role="status" id="rep-status"></p></form>';
+  savedLogo=/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(pref.logo||'')?pref.logo:'';
   campos.forEach((k,i)=>field('f'+i).value=pref[k]||(i===2?'Institución Educativa N.° 22375 — Santa Rosa de Los Molinos':''));
   field('year').value=mesActual().slice(0,4);field('months').value=Number(mesActual().slice(5));
   field('anual').onclick=()=>field('months').value='3-12';
   field('tipo').onchange=()=>field('editor').hidden=field('tipo').value!=='3';field('tipo').onchange();
-  field('save').onclick=()=>{try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(campos.map((k,i)=>[k,field('f'+i).value]))));field('status').textContent='Preferencias guardadas.';}catch{field('status').textContent='No se pudieron guardar las preferencias.';}};
+  field('save').onclick=async()=>{try{const logo=await logoData();localStorage.setItem(key,JSON.stringify({...Object.fromEntries(campos.map((k,i)=>[k,field('f'+i).value])),logo}));savedLogo=logo;field('status').textContent='Preferencias guardadas.';}catch{field('status').textContent='No se pudieron guardar las preferencias.';}};
   panel().querySelector('form').onsubmit=e=>{e.preventDefault();preview();};
  }
  function months(){
@@ -89,7 +96,7 @@ const AipReportes=(()=>{
    const paper=type<2?field('paper').value+' landscape':'A4 portrait';
    const colors=legend.filter(([k])=>k).map(([k])=>{const rule=[...document.querySelector('style').sheet.cssRules].find(r=>r.selectorText==='.'+k);return '.'+k+'{background:'+rule.style.backgroundColor+'}';}).join('');
    w.document.write('<!doctype html><html lang="es"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>'+tipos[type]+'</title><style>@page{size:'+paper+';margin:9mm;@bottom-right{content:counter(page)}}*{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}body{font:11pt Arial;color:#172d38;margin:0 auto;max-width:280mm;padding:4mm}h1{font-size:17pt}h2{font-size:14pt}h3{font-size:11pt}header{border-bottom:2px solid #286458}p{white-space:pre-line}h2,h3{break-after:avoid}table{border-collapse:collapse;width:100%;margin:2mm 0 4mm}td,th{border:1px solid #9aabb0;padding:1mm;overflow-wrap:anywhere}th{background:#e8eff1}tr,.firma{break-inside:avoid}.calendar{table-layout:fixed;font-size:9pt}.calendar th:first-child{width:6mm}.calendar th:nth-child(2){width:22mm}.calendar td,.calendar th{padding:.6mm}.cover-end{break-after:page}.calendar thead{display:table-header-group}.bar{display:block;background:#307867;height:2mm}.sheet+.sheet{break-before:page}nav{padding:12px;background:#edf3f1}button{padding:8px;margin:4px}footer{margin-top:2mm;break-inside:avoid}footer p{margin:0}footer p:empty{display:none}'+colors+'@media print{nav{display:none}body{padding:0;max-width:none}}</style><nav><button id="print">Imprimir / Guardar como PDF</button>'+(type>=2?'<button id="word">Descargar Word</button>':'')+'<button id="back">Regresar a la configuración</button><p>Para PDF elige Guardar como PDF en el navegador. Activa gráficos de fondo y selecciona impresión a color.</p></nav><main>'+body+'</main></html>');w.document.close();
-   const logo=field('logo').files[0];if(logo){if(!['image/png','image/jpeg'].includes(logo.type)||logo.size>1024*1024)throw Error('Usa una insignia PNG o JPEG de hasta 1 MiB.');const img=w.document.createElement('img');img.src=URL.createObjectURL(logo);img.style.height='16mm';w.document.querySelector('header').prepend(img);await img.decode();URL.revokeObjectURL(img.src);}
+   const logo=await logoData();if(logo){const img=w.document.createElement('img');img.src=logo;img.alt='Insignia institucional';img.style.height='16mm';w.document.querySelector('header').prepend(img);await img.decode();}
    w.document.getElementById('print').onclick=()=>w.print();w.document.getElementById('back').onclick=()=>w.close();
    if(type>=2)w.document.getElementById('word').onclick=()=>descargarDocx(w.document.querySelector('main'),tipos[type]);
   }catch(e){w?.close();field('status').textContent=e.message;}
@@ -101,23 +108,31 @@ const AipReportes=(()=>{
 function descargarDocx(main,title){
  const xml=t=>String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
  const paragraph=(text,bold=false)=>'<w:p><w:r>'+(bold?'<w:rPr><w:b/></w:rPr>':'')+String(text).split('\n').map(t=>'<w:t xml:space="preserve">'+xml(t)+'</w:t>').join('<w:br/>')+'</w:r></w:p>';
+ const logo=main.querySelector('header img');
  function convert(el){
+  if(el.tagName==='IMG'){const cy=576000,cx=Math.round(cy*el.naturalWidth/el.naturalHeight);return '<w:p><w:r><w:drawing><wp:inline><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="1" name="Insignia"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Insignia"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="logo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';}
   if(el.tagName==='TABLE')return '<w:tbl><w:tblPr><w:tblBorders>'+['top','bottom','left','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="A8B4B9"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+Array.from(el.rows[0].cells,()=>'<w:gridCol/>').join('')+'</w:tblGrid>'+Array.from(el.rows,r=>'<w:tr>'+Array.from(r.cells,c=>'<w:tc>'+paragraph(c.querySelector('.bar')?'▰'.repeat(Math.round(parseFloat(c.querySelector('.bar').style.width)/10)):c.innerText,c.tagName==='TH')+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>';
   if(['MAIN','HEADER','SECTION','FOOTER'].includes(el.tagName))return Array.from(el.children,convert).join('');
   return paragraph(el.innerText,/^H[1-3]$/.test(el.tagName));
  }
  const files={'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
  '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
- 'word/document.xml':'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+convert(main)+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>'};
+ 'word/document.xml':'<w:document xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+convert(main)+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>'};
+ if(logo){
+  const ext=logo.src.startsWith('data:image/png;')?'png':'jpeg';
+  files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Default Extension="'+ext+'" ContentType="image/'+ext+'"/></Types>');
+  files['word/_rels/document.xml.rels']='<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="logo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.'+ext+'"/></Relationships>';
+  files['word/media/logo.'+ext]=Uint8Array.from(atob(logo.src.split(',')[1]),c=>c.charCodeAt(0));
+ }
  const local=[],directory=[],encoder=new TextEncoder();let offset=0;
  function header(size,fields){const bytes=new Uint8Array(size),view=new DataView(bytes.buffer);for(const [pos,val,width] of fields)view[width===2?'setUint16':'setUint32'](pos,val,true);return bytes;}
  for(const [name,content] of Object.entries(files)){
-  const n=encoder.encode(name),data=encoder.encode(content);let crc=-1;
+  const n=encoder.encode(name),data=typeof content==='string'?encoder.encode(content):content;let crc=-1;
   for(const b of data){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}crc^=-1;
   local.push(header(30,[[0,0x04034b50],[4,20,2],[14,crc],[18,data.length],[22,data.length],[26,n.length,2]]),n,data);
   directory.push(header(46,[[0,0x02014b50],[4,20,2],[6,20,2],[16,crc],[20,data.length],[24,data.length],[28,n.length,2],[42,offset]]),n);offset+=30+n.length+data.length;
  }
- const end=header(22,[[0,0x06054b50],[8,3,2],[10,3,2],[12,directory.reduce((a,b)=>a+b.length,0)],[16,offset]]);
+ const end=header(22,[[0,0x06054b50],[8,Object.keys(files).length,2],[10,Object.keys(files).length,2],[12,directory.reduce((a,b)=>a+b.length,0)],[16,offset]]);
  const url=URL.createObjectURL(new Blob([...local,...directory,end],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
  const link=main.ownerDocument.createElement('a');link.href=url;link.download=title+'.docx';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }

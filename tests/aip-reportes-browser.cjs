@@ -31,7 +31,7 @@ async function run(){
  const snapshot=()=>p.evaluate(()=>JSON.stringify([plan,plantilla,horarioDoc,feriados,colegiado,mesActual()]));
  const before=await snapshot();
  await p.screenshot({path:path.join(out,'reportes.png')});await p.locator('summary').filter({hasText:'Configuración institucional'}).click();await p.locator('#rep-f2').fill('Institución Educativa de Demostración');await p.locator('#rep-f5').fill('PIP de demostración');
- await p.screenshot({path:path.join(out,'reportes.png')});
+ await p.locator('#rep-logo').setInputFiles({name:'demo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jdosAAAAASUVORK5CYII=','base64')});
  await p.screenshot({path:path.join(out,'configuracion.png')});await p.setViewportSize({width:390,height:844});
  assert.ok(await p.evaluate(()=>document.querySelector('#pane-reportes').getBoundingClientRect().right<=391));
  await p.screenshot({path:path.join(out,'movil.png')});await p.setViewportSize({width:1366,height:900});
