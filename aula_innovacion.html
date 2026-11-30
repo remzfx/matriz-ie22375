@@ -82,8 +82,10 @@
     .card { box-shadow:none; border:0; }
     @page { size: landscape; margin: 8mm; }
   }
+#pane-reportes form{display:grid;gap:1rem}#pane-reportes details{border-top:1px solid #ccd9d2;padding-top:.5rem}#pane-reportes summary{cursor:pointer;font-weight:bold}#pane-reportes textarea{display:block;width:100%;min-height:4rem;border:1px solid #9aa9a4}#pane-reportes h2{font-weight:bold;margin-bottom:1rem}#pane-reportes form>button{justify-self:start}
 </style>
   <link rel="stylesheet" href="layout-shells.css" />
+<script defer src="aip-reportes.js"></script>
 </head>
 <body>
 <header class="sticky-top mobile-safe-header bg-gradient-to-r from-slate-900 to-emerald-900 text-white no-print">
@@ -112,7 +114,9 @@
     <button type="button" class="aip-tab" id="tabBtnColegiado" onclick="showAipTab('colegiado')">Colegiado AIP</button>
     <button type="button" class="aip-tab" id="tabBtnReloj" onclick="showAipTab('reloj')">Reloj / feriados</button>
     <button type="button" class="aip-tab" id="tabBtnEstadisticas" onclick="showAipTab('estadisticas')">Estadísticas AIP</button>
+    <button type="button" id="tabBtnReportes" class="aip-tab no-print" onclick="showAipTab('reportes')">Reportes AIP</button>
   </div>
+  <section id="pane-reportes" class="card p-3 hidden no-print"></section>
   <section id="pane-estadisticas" class="card p-3 space-y-3 hidden no-print" aria-labelledby="aipEstadisticasTitulo">
     <h2 class="font-black text-sm" id="aipEstadisticasTitulo">Estadísticas AIP · Atenciones programadas</h2>
     <form class="colegiado-fields text-sm" id="filtrosAip" onchange="renderEstadisticasAip()" onsubmit="event.preventDefault()">
@@ -708,11 +712,8 @@ async function bajarAipNube(){
   }catch(e){ alert('No bajó de la nube.\n'+e.message); }
 }
 function imprimirPDF(){
-  showAipTab('mes');
-  const ym=(document.getElementById('inpMes')||{}).value||'';
-  const el=document.getElementById('printMesTit');
-  if(el){ const [Y,M]=ym.split('-'); const meses=['','enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']; el.textContent=(meses[+M]||'')+' '+Y; }
-  setTimeout(()=>window.print(),200);
+  showAipTab('reportes');
+  AipReportes.mensual(mesActual());
 }
 function esColegiadoMaterializado(celda){
   return celda?.tipo==='colegio'||celda?.tipo==='colegiado';
@@ -1139,12 +1140,13 @@ function renderInformeAip(){
 }
 
 function clsDe(tipo){ return ({ grupo:'c-aip', soporte:'c-sop', man:'c-man', gestion:'c-ges', vacaciones:'c-vac', feriado:'c-fer', vacio:'c-gray', abierto:'c-aip', bloqueado:'c-gray' })[tipo]||'c-gray'; }
-function render(){
-  const ym=document.getElementById('inpMes').value; const [Y,M]=ym.split('-');
+function render(mesReporte, salida){
+  const destino=salida||document;
+  const ym=mesReporte||document.getElementById('inpMes').value; const [Y,M]=ym.split('-');
   const meses=['','enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const days=diasMes(ym);
-  document.getElementById('titPri').textContent='Primaria · '+meses[+M]+' '+Y+' · 3° 4° 5° 6°';
-  document.getElementById('titSec').textContent='Secundaria · '+meses[+M]+' '+Y;
+  destino.getElementById('titPri').textContent='Primaria · '+meses[+M]+' '+Y+' · 3° 4° 5° 6°';
+  destino.getElementById('titSec').textContent='Secundaria · '+meses[+M]+' '+Y;
   function head(nivel){
     let h='<th>N°</th><th>Hora</th>';
     days.forEach(d=>{
@@ -1186,11 +1188,11 @@ function render(){
   }
   let p='<table class="cal"><thead><tr>'+head('pri')+'</tr></thead><tbody>';
   HPRI().forEach(([h,lab])=>{ p+='<tr><td>'+h+'</td><td>'+lab+'</td>'+days.map(d=>cell(d,'pri',h)).join('')+'</tr>'; });
-  document.getElementById('boxPri').innerHTML=p+'</tbody></table>';
+  destino.getElementById('boxPri').innerHTML=p+'</tbody></table>';
   let s='<table class="cal"><thead><tr>'+head('sec')+'</tr></thead><tbody>';
   HSEC().forEach(([h,lab])=>{ s+='<tr><td>'+h+'</td><td>'+lab+'</td>'+days.map(d=>cell(d,'sec',h)).join('')+'</tr>'; });
-  document.getElementById('boxSec').innerHTML=s+'</tbody></table>';
-  renderEstadisticasAip();
+  destino.getElementById('boxSec').innerHTML=s+'</tbody></table>';
+  if(!salida)renderEstadisticasAip();
 }
 function clicCelda(fecha,nivel,hora){
   if(hora==='R'){
@@ -1794,16 +1796,18 @@ function renderEstadisticasAip(){
 }
 
 function showAipTab(t){
+  document.getElementById('pane-reportes').classList.toggle('hidden',t!=='reportes');
+  if(t==='reportes')AipReportes.init();
   const mes=document.getElementById('pane-mes'), hs=document.getElementById('pane-hs'), reloj=document.getElementById('pane-reloj');
   const paneColegiado=document.getElementById('pane-colegiado');
   if(paneColegiado) paneColegiado.classList.toggle('hidden',t!=='colegiado');
   document.getElementById('pane-estadisticas').classList.toggle('hidden',t!=='estadisticas');
-  if(mes) mes.classList.toggle('hidden', t==='hs'||t==='colegiado'||t==='estadisticas');
+  if(mes) mes.classList.toggle('hidden', t==='hs'||t==='colegiado'||t==='estadisticas'||t==='reportes');
   if(hs) hs.classList.toggle('hidden', t!=='hs');
   if(reloj) reloj.classList.toggle('hidden', t!=='reloj');
   document.querySelectorAll('.mes-only').forEach(el=>el.classList.toggle('hidden', t!=='mes'));
   document.querySelectorAll('.aip-tab').forEach(b=>b.classList.remove('on'));
-  const map={ mes:'tabBtnMes', hs:'tabBtnHs', reloj:'tabBtnReloj', colegiado:'tabBtnColegiado', estadisticas:'tabBtnEstadisticas' };
+  const map={ reportes:'tabBtnReportes',mes:'tabBtnMes', hs:'tabBtnHs', reloj:'tabBtnReloj', colegiado:'tabBtnColegiado', estadisticas:'tabBtnEstadisticas' };
   const btn=document.getElementById(map[t]); if(btn) btn.classList.add('on');
   if(t==='hs') renderEditorHS(); if(t==='reloj') renderFeriados();
   if(t==='colegiado') renderGestorColegiado();
