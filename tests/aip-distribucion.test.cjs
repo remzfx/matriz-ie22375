@@ -267,6 +267,56 @@ test('there is no fixed round count and the monthly cap remains active',()=>{
  const june=edge('2026-06-12',1,'A'), sameMonth=edge('2026-06-19',1,'A'), july=edge('2026-07-03',1,'A');
  assert.deepEqual(run([],[june,sameMonth,july],target),[june,july]);
 });
+test('the first December opportunity does not idle a compatible classroom from April through November',()=>{
+ const a=Array.from({length:10},(_,i)=>edge('2026-'+String(i+3).padStart(2,'0')+'-10',1,'A','MAT','1A'));
+ const b=edge(a.at(-1).date,3,'B','COM','2A');
+ const {rows,state}=runPlan([],a.concat(b),targetOf(a[0],b));
+ assert.deepEqual(rows,a.concat(b));
+ assert.equal(state.completed.length,1);
+ assert.equal(state.partial.length,9);
+ assert.equal(state.debt.get(motor.key(b)).missed,9);
+ assert.equal(state.debt.get(motor.key(b)).recovered,1);
+ assert.equal(state.anomalies.length,0);
+});
+test('a sole December slot still goes to the combination waiting for its first attention',()=>{
+ const a=Array.from({length:10},(_,i)=>edge('2026-'+String(i+3).padStart(2,'0')+'-10',1,'A'));
+ const b=edge(a.at(-1).date,1,'B');
+ const {rows,state}=runPlan([],a.concat(b),targetOf(a[0],b));
+ assert.deepEqual(rows,a.slice(0,-1).concat(b));
+ assert.equal(state.debt.get(motor.key(b)).recovered,1);
+});
+test('post-allocation repair relocates B and recovers another block without changing the round cuts',()=>{
+ const dates=['04-01','04-06','04-08','04-16','05-06','05-07','05-14','06-01','06-08'];
+ const slots=[
+  [[3,'C'],[5,'F']],[[2,'E']],[[1,'A']],[[1,'A'],[1,'B'],[5,'C']],
+  [[1,'B'],[3,'D']],[[5,'B'],[5,'D'],[3,'F']],[[4,'E']],[[2,'D'],[5,'E']],[[5,'F']]
+ ];
+ const section={A:'1A',B:'2A',C:'3A',D:'1A',E:'2A',F:'3A'};
+ const opportunities=slots.flatMap((day,i)=>day.map(([hour,id])=>edge('2026-'+dates[i],hour,id,'MAT',section[id])));
+ const target=[...new Set(targetOf(...opportunities,edge('2026-04-01',1,'X')))];
+ const {rows,closures,state}=runPlan([],opportunities,target);
+ assert.equal(rows.length,12);
+ assert.deepEqual(rows.filter(r=>r.teacher==='B').map(r=>r.date),['2026-04-16','2026-05-07']);
+ assert.deepEqual(closures.map(r=>[r.date,r.h2]),[['2026-05-06',4],['2026-06-01',3],['2026-06-08',6]]);
+ assert.deepEqual(runPlan([],opportunities.slice().reverse(),target).rows,rows);
+ assert.equal(state.anomalies.length,0);
+});
+test('post-allocation exchange reduces section concentration at equal hours and without dropping coverage',()=>{
+ const dates=['04-01','04-06','04-08','05-04','05-06','05-07','06-01','06-08'];
+ const slots=[
+  [[3,'D']],[[4,'B'],[3,'F']],[[4,'B'],[4,'C']],[[5,'B'],[1,'C'],[5,'D']],
+  [[4,'C']],[[2,'B'],[2,'D']],[[5,'D']],[[5,'A'],[4,'F']]
+ ];
+ const section={A:'1A',B:'2A',C:'3A',D:'1A',F:'3A'};
+ const opportunities=slots.flatMap((day,i)=>day.map(([hour,id])=>edge('2026-'+dates[i],hour,id,'MAT',section[id])));
+ const target=[...new Set(targetOf(...opportunities,edge('2026-04-01',1,'X')))];
+ const {rows,state}=runPlan([],opportunities,target);
+ assert.equal(rows.length,7);
+ assert.equal(new Set([...state.credits.values()].map(c=>c.row.teacher)).size,5);
+ assert.equal(rows.find(r=>r.date==='2026-04-08').teacher,'B');
+ assert.equal(Math.max(...motor.summarize([],rows).sectionsByMonth.values()),2);
+ assert.equal(state.anomalies.length,0);
+});
 test('rejects a regeneration that would invalidate an accredited block in another month',()=>{
  const a=edge('2026-03-02',1,'A'),b=edge('2026-04-06',1,'B'),later=edge('2026-05-04',1,'B');
  const target=targetOf(a,b),history=[...pair(b.date,1,'B'),...pair(later.date,1,'B')];

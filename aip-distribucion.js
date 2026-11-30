@@ -78,7 +78,7 @@
   }
   return [...assigned.values()];
  }
- function optimize(history,opportunities,debt){
+ function optimize(history,opportunities,debt,capacity){
   const fixed=summarize(history,[]),used=new Set(history.map(r=>cell(r.date,r.hour)));
   const edges=opportunities.filter(r=>!fixed.months.has(monthly(r))&&!used.has(cell(r.date,r.h1))&&!used.has(cell(r.date,r.h2)));
   const frequency=new Map(),teacherSlots=new Map(),byResource=new Map();
@@ -131,7 +131,10 @@
    next[0]+=added.length-removed.size;
    for(const [i,delta] of changes.entries())for(const [id,hours] of delta){
     const before=state.counts[i].get(id)||0;
-    next[[5,4,6][i]]+=equityGain(before,hours);
+    const opportunities=capacity[i].get(id)||1;
+    const penalty=((before+hours)**2-before**2)/opportunities;
+    next[5]-=penalty;
+    if(i===2)next[6]-=penalty;
    }
    for(const [rows,sign] of [[removed,-1],[added,1]])for(const row of rows){
     next[1]+=sign*priority(key(row));
@@ -140,7 +143,10 @@
     next[7]+=sign*elapsed.get(row);
    }
    for(const [id,hours] of combos)next[3]+=equityGain(state.combos.get(id)||0,hours);
-   for(const [id,hours] of sectionsByMonth)next[4]+=equityGain(state.sectionsByMonth.get(id)||0,hours);
+   for(const [id,hours] of sectionsByMonth){
+    const before=state.sectionsByMonth.get(id)||0;
+    next[4]-=((before+hours)**3-before**3)/Math.sqrt(capacity[3].get(id)||1);
+   }
    const touched=new Set([...months.keys()].flatMap(id=>[id,shiftMonth(id,-1)]));
    for(const id of touched){
     const other=shiftMonth(id,1),a=state.months.get(id)||0,b=state.months.get(other)||0;
@@ -262,9 +268,197 @@
   }
   return {completed,partial,closed,credits,anomalies,complete,pending,start,target:universe,debt};
  }
- function solve({history,opportunities,target,consecutive,closures=[],canClose=()=>true,protectedBlocks=[]}){
+ // Reallocate only automatic blocks inside their original round. A full
+ // round keeps its last block, so moving an earlier block cannot move its cut.
+ function rebalance(input,solution){
+  const baseline=validate(input,solution).rounds;
+  if(!solution.rows.length)return solution;
+  const selected=new Set(solution.rows),state=summarize(input.history,solution.rows);
+  const occupied=new Map(input.history.map(r=>[cell(r.date,r.hour),null]));
+  const slots=r=>[cell(r.date,r.h1),cell(r.date,r.h2)];
+  for(const r of selected)for(const slot of slots(r))occupied.set(slot,r);
+  const bands=[...baseline.closed];
+  if(baseline.start)bands.push({number:bands.length+1,pending:[...baseline.pending]});
+  const byRound=new Map(),byCombo=new Map(),roundOf=new Map(),pinned=new Set();
+  const dimensions=[sectionMonth,r=>'section|'+r.section,r=>'teacher|'+r.teacher,r=>'course|'+r.course,r=>'combo|'+key(r)];
+  const demand=new Map(),totals=new Map();
+  for(const r of input.opportunities){
+   if(!baseline.target.has(key(r))||!inSchoolYear(r))continue;
+   for(const field of dimensions){
+    const id=field(r);
+    if(!demand.has(id))demand.set(id,new Set());
+    demand.get(id).add(monthly(r));
+   }
+   const i=bands.findIndex(b=>!b.close||endSlot(r)<=endSlot(b.close));
+   if(i<0||!startsAfter(r,bands[i-1]?.close))continue;
+   const round=bands[i].number,bandKey=round+'|'+key(r);
+   if(!byRound.has(round))byRound.set(round,[]);
+   if(!byCombo.has(bandKey))byCombo.set(bandKey,[]);
+   byRound.get(round).push(r);byCombo.get(bandKey).push(r);roundOf.set(r,round);
+  }
+  for(const r of selected){
+   roundOf.set(r,baseline.credits.get(blockId(r)).round);
+   if(baseline.completed.some(b=>blockId(b.close)===blockId(r)))pinned.add(r);
+  }
+  for(const r of input.history)for(const field of dimensions)count(totals,field(r));
+  for(const r of selected)for(const field of dimensions)count(totals,field(r),2);
+  const ordered=solution.rows.slice().sort(chronological);
+  const sortedOptions=rows=>rows.slice().sort(chronological);
+  for(const [id,options] of byCombo)byCombo.set(id,sortedOptions(options));
+  function alternatives(r){
+   return byCombo.get(roundOf.get(r)+'|'+key(r))||[];
+  }
+  const shiftedDay=(id,delta)=>String(Number(id.slice(0,id.indexOf('|')))+delta)+id.slice(id.indexOf('|'));
+  function change(removed,added){
+   const months=new Map(),fields=dimensions.map(()=>new Map()),days=new Map();
+   for(const [items,delta] of [[removed,-2],[added,2]])for(const r of items){
+    count(months,monthly(r),delta);count(days,sectionDay(r),delta);
+    dimensions.forEach((f,i)=>count(fields[i],f(r),delta));
+   }
+   if([...months].some(([id,delta])=>(state.months.get(id)||0)+delta>2))return null;
+   const equity=fields.map((changes,i)=>[...changes].reduce((total,[id,delta])=>{
+    const before=totals.get(id)||0,available=Math.max(1,demand.get(id)?.size||0);
+    return total+(i===0?((before+delta)**3-before**3)/Math.sqrt(available):
+     ((before+delta)**2-before**2)/available);
+   },0));
+   let consecutive=0;
+   for(const id of new Set([...days.keys()].flatMap(id=>[id,shiftedDay(id,-1)]))){
+    const other=shiftedDay(id,1),a=state.sectionsByDay.get(id)||0,b=state.sectionsByDay.get(other)||0;
+    consecutive+=Number(a+(days.get(id)||0)>0&&b+(days.get(other)||0)>0)-Number(a>0&&b>0);
+   }
+   const dateCost=rows=>rows.reduce((n,r)=>n+dayNumber(r),0);
+   return {removed,added,fields,score:[equity[0],equity[1]+equity[2]+equity[3],equity[4],consecutive,dateCost(added)-dateCost(removed)]};
+  }
+  function better(a,b){
+   for(let i=0;i<a.length;i++)if(Math.abs(a[i]-b[i])>1e-9)return a[i]<b[i];
+   return false;
+  }
+  function apply({removed,added,fields}){
+   for(const [items,delta] of [[removed,-2],[added,2]])for(const r of items){
+    addHours(state,r,delta);
+    if(delta<0){selected.delete(r);for(const id of slots(r))occupied.delete(id);}
+    else {selected.add(r);for(const id of slots(r))occupied.set(id,r);}
+   }
+   fields.forEach(changes=>{for(const [id,delta] of changes)count(totals,id,delta);});
+  }
+  function exchange(candidate,original){
+   const blockers=new Set(slots(candidate).filter(id=>occupied.has(id)).map(id=>occupied.get(id)));
+   blockers.delete(original);
+   const displaced=[...blockers];
+   if(displaced.some(r=>r===null||pinned.has(r)))return null;
+   const removed=original?[original,...displaced]:displaced;
+   if(!displaced.length)return change(removed,[candidate]);
+   const freeOf=r=>slots(r).every(id=>!occupied.has(id)||removed.includes(occupied.get(id)));
+   const options=displaced.map(r=>alternatives(r).filter(freeOf));
+   let budget=48;
+   let winner=null;
+   function move(index,added,taken){
+    if(index===options.length){
+     const proposal=change(removed,added);
+     if(proposal&&(!winner||better(proposal.score,winner.score)))winner=proposal;
+     return;
+    }
+    for(const alternative of options[index]){
+     const needed=slots(alternative);
+     if(needed.some(id=>taken.has(id)))continue;
+     if(--budget<0)return;
+     move(index+1,[...added,alternative],new Set([...taken,...needed]));
+    }
+   }
+   move(0,[candidate],new Set(slots(candidate)));
+   return winner;
+  }
+  // Keep at least one pending combination in each partial round. Insertions
+  // can satisfy a pending combination earlier without shifting any round cut.
+  const pendingByRound=new Map(bands.map(band=>[band.number,new Set(band.pending)]));
+  function fill(){
+   const creditStreak=new Map([...baseline.target].map(id=>[id,0]));
+   for(const band of bands){
+    const pending=pendingByRound.get(band.number);
+    const options=sortedOptions(byRound.get(band.number)||[]).sort((a,b)=>
+     creditStreak.get(key(b))-creditStreak.get(key(a))||chronological(a,b));
+    for(const candidate of options){
+     if(!pending.has(key(candidate))||(band.close&&pending.size===1))continue;
+     const proposal=exchange(candidate,undefined);
+     if(proposal){apply(proposal);pending.delete(key(candidate));}
+    }
+    for(const id of baseline.target)creditStreak.set(id,pending.has(id)?creditStreak.get(id)+1:0);
+   }
+  }
+  fill();
+  const neutral=Array(5).fill(0);
+  for(let pass=0;pass<2;pass++){
+   let changed=false;
+   for(const row of (pass?sortedOptions([...selected]):ordered)){
+    if(!selected.has(row)||pinned.has(row))continue;
+    let winner=null;
+    for(const candidate of alternatives(row)){
+     if(blockId(candidate)===blockId(row))continue;
+     const proposal=exchange(candidate,row);
+     if(proposal&&better(proposal.score,winner?.score||neutral))winner=proposal;
+    }
+    if(winner){apply(winner);changed=true;}
+   }
+   if(!changed)break;
+  }
+  fill();
+  // A same-round substitution can improve the distribution across groups.
+  // Keep every previously covered combination and never trade away debt or
+  // a historical credit. Compare the resulting timeline before accepting it.
+  const preserved=completeBlocks(input.history,input.consecutive);
+  const markers=[...(input.closures||[]),...solution.closures];
+  let current=rounds(input.target,[...preserved,...selected],markers);
+  const covered=state=>new Set([...state.credits.values()].map(c=>key(c.row)));
+  const recoveries=state=>[...state.debt.values()].reduce((total,balance)=>total+balance.recovered,0);
+  let changes=0;
+  for(const band of bands){
+   if(!band.pending.length)continue;
+   const options=sortedOptions(byRound.get(band.number)||[]);
+   for(const candidate of options){
+    if(changes>=32)break;
+    const timeline=current.closed[band.number-1];
+    const pending=timeline?.pending||[...current.pending];
+    if(!pending.includes(key(candidate)))continue;
+    const victims=new Set(slots(candidate).filter(id=>occupied.has(id)).map(id=>occupied.get(id)));
+    if(victims.size!==1||victims.has(null))continue;
+    const [victim]=victims;
+    if(pinned.has(victim)||roundOf.get(victim)!==band.number||current.complete.get(key(victim))<=1)continue;
+    const proposal=change([victim],[candidate]);
+    if(!proposal||!better(proposal.score,neutral))continue;
+    const debtAt=id=>{
+     let n=0;
+     for(let i=band.number-2;i>=0&&current.closed[i].pending.includes(id);i--)n++;
+     return n;
+    };
+    if(debtAt(key(candidate))<debtAt(key(victim)))continue;
+    const next=rounds(input.target,[...preserved,...[...selected].filter(r=>r!==victim),candidate],markers);
+    const nextCovered=covered(next);
+    if(next.closed.length!==current.closed.length||recoveries(next)<recoveries(current)||
+       [...covered(current)].some(id=>!nextCovered.has(id)))continue;
+    apply(proposal);current=next;changes++;
+   }
+  }
+  const result={...solution,rows:sortedOptions([...selected])};
+  const verified=validate(input,result).rounds;
+  if(result.rows.some(r=>verified.credits.get(blockId(r)).round!==roundOf.get(r))){
+   throw new Error('El ajuste de equidad alteró la secuencia de rondas.');
+  }
+  return result;
+ }
+ function solve(input){
+  const {history,opportunities,target,consecutive,closures=[],canClose=()=>true,protectedBlocks=[]}=input;
   const universe=new Set(target),preserved=completeBlocks(history,consecutive).filter(inSchoolYear);
-  const schoolOpportunities=opportunities.filter(inSchoolYear);
+  const schoolOpportunities=opportunities.filter(inSchoolYear).sort(chronological);
+  const capacity=[...axes.map(field=>r=>r[field]),sectionMonth].map(field=>{
+   const months=new Map();
+   for(const r of schoolOpportunities){
+    if(!universe.has(key(r)))continue;
+    const id=field(r);
+    if(!months.has(id))months.set(id,new Set());
+    months.get(id).add(monthly(r));
+   }
+   return new Map([...months].map(([id,available])=>[id,available.size]));
+  });
   const rows=[],calendar=history.slice(),addedClosures=[];
   const markers=closures.slice().sort((a,b)=>compare(endSlot(a),endSlot(b)));
   const protectedIds=new Set(protectedBlocks);
@@ -286,7 +480,7 @@
     const within=row=>compare(endSlot(row),end)<=0;
     const first=new Map();
     for(const row of existing)if(within(row)&&!first.has(key(row)))first.set(key(row),row);
-    const proposed=optimize(calendar,eligible.filter(row=>within(row)&&!first.has(key(row))),debt);
+    const proposed=optimize(calendar,eligible.filter(row=>within(row)&&!first.has(key(row))),debt,capacity);
     const covered=[...first.values(),...proposed].sort(chronological);
     const result={proposed,covered,debtScore:covered.reduce((sum,r)=>sum+(debt.get(key(r))?.streak||0),0)};
     proposals.set(end,result);
@@ -306,15 +500,18 @@
    if(!choice.covered.length){if(!boundary)break;close=boundary;continue;}
    // Prefer the earliest prefix at the best coverage and debt recovery found.
    choice=earliest(choice);
-   // End a round before a repeatable slot only when a new combination
-   // would otherwise require waiting past that slot in the retained plan.
+   // Compare waiting for the last new combination with using interim capacity.
    const firstByCombo=new Map();
    for(const row of [...existing,...eligible].sort(chronological)){
     if(!firstByCombo.has(key(row)))firstByCombo.set(key(row),row);
    }
-   const repeats=choice.covered.length===universe.size?[]:eligible.slice().sort(chronological).filter(row=>{
+   const full=choice.covered.length===universe.size,lastCovered=choice.covered.at(-1),finalMonth=month(lastCovered);
+   const firstAvailableInFinal=choice.covered.some(r=>month(firstByCombo.get(key(r)))===finalMonth);
+   const combineInFull=full&&[...debt.values()].some(d=>d.streak);
+   const repeats=full&&!firstAvailableInFinal?[]:eligible.filter(row=>{
     const earlier=firstByCombo.get(key(row));
-    return earlier&&month(earlier)<month(row)&&month(row)<month(choice.covered.at(-1));
+    return earlier&&month(earlier)<month(row)&&(month(row)<finalMonth||
+      (combineInFull&&endSlot(row)<endSlot(lastCovered)));
    });
    let reason='sin-cobertura';
    const examined=new Set();
@@ -325,9 +522,23 @@
     examined.add(slot);
     const early=propose(slot),atSlot=repeats.filter(r=>r.date===repeat.date&&r.h1===repeat.h1);
     const attended=early.covered.some(r=>month(r)<month(repeat)&&atSlot.some(candidate=>key(candidate)===key(r)));
-    if(attended&&canClose(early.covered.at(-1).date)){
-     choice=earliest(early);reason='continuidad';break;
+    if(!attended||!canClose(early.covered.at(-1).date))continue;
+    if(full){
+     const waiting=new Set(early.covered.map(key));
+     const deferred=choice.covered.filter(r=>!waiting.has(key(r)));
+     if(deferred.some(r=>month(firstByCombo.get(key(r)))<finalMonth))continue;
+     const reserved=new Set(choice.proposed.flatMap(r=>[cell(r.date,r.h1),cell(r.date,r.h2)]));
+     const spare=new Set();
+     for(const r of repeats){
+      if(endSlot(r)<=slot||!waiting.has(key(r))||reserved.has(cell(r.date,r.h1))||reserved.has(cell(r.date,r.h2)))continue;
+      spare.add(month(r));
+     }
+     // Require evidence of recurring idle capacity, or an existing debt to
+     // preserve when just one intermediate month remains. The full plan's
+     // slots stay available for combinations that have yet to be served.
+     if(spare.size<2&&!(spare.size&&deferred.some(r=>debt.get(key(r))?.streak)))continue;
     }
+    choice=earliest(early);reason='continuidad';break;
    }
    for(const row of choice.proposed){
     rows.push(row);calendar.push({...row,hour:row.h1},{...row,hour:row.h2});
@@ -339,14 +550,14 @@
    if(boundary&&reason!=='continuidad'&&!nextProtected){close=boundary;continue;}
    let marker=last;
    if(!canClose(last.date)){
-    const next=eligible.slice().sort(chronological).find(row=>startsAfter(row,last));
+    const next=eligible.find(row=>startsAfter(row,last));
     if(!next){if(!boundary)break;close=boundary;continue;}
     marker={date:next.date,h2:next.h1-1};
    }
    close={date:marker.date,h2:marker.h2,reason};
    addedClosures.push(close);
   }
-  return {rows:rows.sort(chronological),closures:addedClosures};
+  return rebalance(input,{rows:rows.sort(chronological),closures:addedClosures});
  }
  function adjacentMonths(months){
   const groups=new Map(),out=[];

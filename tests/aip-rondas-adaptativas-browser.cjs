@@ -4,12 +4,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {execFileSync}=require('node:child_process');
 const horarioRealista=require('./fixtures/aip-horario-realista.cjs');
 const plantilla30=require('./fixtures/aip-plantilla-30.json');
-const refs={pr132:'7eaff41eb828b901086371f8ae31928e6784615c',previous:'06ee1f4513297c604687fcce8d4bd7d5e3477db4'};
+const refs={pr132:'7eaff41eb828b901086371f8ae31928e6784615c',previous:'72ad07a2978a8ccd3dc62656d7339ce932b74dd4'};
 const origin='https://aip-adaptativo.fixture.invalid';
 const chain=require('./fixtures/aip-cadena-reasignacion.cjs');
 const fixtures={
  chain,
  continuity:{...chain,offsets:[0,56,112,168]},
+ lateOpportunity:{late:true},
  annual:{horarioRealista,plantilla30},
  impossible:{horarioRealista,plantilla30,impossible:true}
 };
@@ -52,6 +53,17 @@ async function measure(browser,width,version,name){
     for(const d of diasEscolaresAip(year))for(const h of horasPed('sec')){
      const date=ymd(d),start=dates.get(date);
      if(h!==start&&h!==start+1)setCelda(date,'sec',h,{tipo:'vacio',texto:'',manual:true});
+    }
+   }else if(config.late){
+    plantilla={pri:{},sec:{1:[0],2:[0],3:[0],4:[0]}};
+    const a={'1A':{area:'MAT',doc:'Docente ficticio A',docenteId:'fixture-A'}};
+    const b={'2A':{area:'COM',doc:'Docente ficticio B',docenteId:'fixture-B'}};
+    horarioDoc={0:{1:a,2:a,3:b,4:b}};
+    for(const m of months.slice(0,-1))cursosPorMes[m]=['MAT'];
+    for(const m of months){
+     const mondays=diasMes(m).filter(d=>d.getDay()===1);
+     for(const day of mondays.slice(1))for(const h of [1,2,3,4])
+      setCelda(ymd(day),'sec',h,{tipo:'vacio',texto:'',manual:true});
     }
    }else{
     plantilla=structuredClone(config.plantilla30);horarioDoc=structuredClone(config.horarioRealista);
@@ -122,7 +134,7 @@ async function run(){
     const current=await measure(browser,width,'current',name);
     assert.equal(current.conflicts+current.anomalies,0);
     assert.ok(current.maxMonthly<=2);
-    assert.ok(current.hours>=previous.hours);
+    assert.ok(current.hours>=previous.hours,JSON.stringify({name,hours:current.hours,previous:previous.hours}));
     if(name==='chain'){assert.equal(current.completed,1);assert.ok(current.hours>pr132.hours);}
     if(name==='continuity'){
      assert.equal(current.completed,4);assert.equal(current.closes[0],'2026-05-08');
@@ -132,9 +144,14 @@ async function run(){
      assert.equal(current.impossible,0);assert.equal(current.openUsed,true);
      assert.ok(current.completed>=previous.completed);
     }
+    if(name==='lateOpportunity'){
+     assert.equal(previous.hours,4);
+     assert.deepEqual(current.monthly,[2,2,2,2,2,2,2,2,2,4]);
+     assert.equal(current.recovered,1);
+    }
     if(name==='impossible'){
      assert.equal(current.impossible,1);assert.equal(current.completed,0);
-     assert.ok(current.partial>0&&current.monthly.at(-1)>0&&current.hours>previous.hours);
+     assert.ok(current.partial>0&&current.monthly.at(-1)>0&&current.hours>pr132.hours);
     }
     console.log(JSON.stringify({name,width,current}));
    }
