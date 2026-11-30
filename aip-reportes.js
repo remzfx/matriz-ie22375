@@ -43,11 +43,12 @@ const AipReportes=(()=>{
    const template=document.createElement('template');template.innerHTML=boxes[n==='pri'?'boxPri':'boxSec'].innerHTML;
    const rows=[...template.content.querySelectorAll('tr')].map(r=>[...r.cells]);
    // Split wide months into labelled panels instead of shrinking teacher names.
-   let out='';for(let start=2;start<rows[0].length;start+=10){
-    out+='<h3>'+labels[n]+' · '+esc(m)+'</h3><table class="calendar">'+rows.map((row,i)=>'<tr>'+[...row.slice(0,2),...row.slice(start,start+10)].map(c=>{
+   const width=Math.ceil((rows[0].length-2)/2);
+   let out='';for(let start=2;start<rows[0].length;start+=width){
+    out+='<h3>'+labels[n]+' · '+esc(m)+'</h3><table class="calendar">'+rows.map((row,i)=>(i===0?'<thead>':i===1?'<tbody>':'')+'<tr>'+[...row.slice(0,2),...row.slice(start,start+width)].map(c=>{
      const tag=i?'td':'th',cls=legend.find(([k])=>k&&c.classList.contains(k))?.[0]||'';
      return '<'+tag+' class="'+cls+'">'+esc((c.querySelectorAll('br').forEach(br=>br.replaceWith(' ')),c.textContent.trim())|| (cls==='c-gray'?'Inactiva':''))+'</'+tag+'>';
-    }).join('')+'</tr>').join('')+'</table>';
+    }) .join('')+'</tr>'+(i===0?'</thead>':'')).join('')+'</tbody></table>';
    }return '<section class="sheet">'+out+'<p>'+legend.map(([k,v])=>'<span class="'+k+'">'+v+'</span>').join(' · ')+'</p></section>';
   }).join('');
  }
@@ -78,7 +79,7 @@ const AipReportes=(()=>{
    }return html;
   }
   if(type===3){partes.forEach((k,i)=>{if(field('inc'+i).checked)body+='<h2>'+k+'</h2><p>'+esc(field('text'+i).value)+'</p>'+(i===7?indicators():'');});if(field('extra-title').value.trim())body+='<h2>'+esc(field('extra-title').value)+'</h2><p>'+esc(field('extra').value)+'</p>';}
-  else {if(type===1)body+='<p>Responsable PIP: '+f(5)+' · Dirección: '+f(4)+'</p>';if(type!==0)body+=indicators();if(type<2)body+=ms.map(m=>calendars(m,levels)).join('');}
+  else {if(type===1)body+='<p class="cover-end">Responsable PIP: '+f(5)+' · Dirección: '+f(4)+'</p><h2>Resumen de programación</h2>';if(type!==0)body+=indicators();if(type<2)body+=ms.map(m=>calendars(m,levels)).join('');}
   return body+'<footer><p>'+[f(3),f(6)].filter(Boolean).join(' · ')+'</p><p class="firma">____________________　　　　____________________<br>Firma del PIP　　　　　　　 V.° B.° de Dirección<br>'+f(5)+'　　　　　　　 '+f(4)+'</p><p>'+f(16)+'</p></footer>';
  }
  async function preview(){
@@ -87,7 +88,7 @@ const AipReportes=(()=>{
    const body=documentBody(type,ms,levels);w=window.open('','_blank');if(!w)throw Error('Permite abrir la vista previa en una nueva pestaña.');
    const paper=type<2?field('paper').value+' landscape':'A4 portrait';
    const colors=legend.filter(([k])=>k).map(([k])=>{const rule=[...document.querySelector('style').sheet.cssRules].find(r=>r.selectorText==='.'+k);return '.'+k+'{background:'+rule.style.backgroundColor+'}';}).join('');
-   w.document.write('<!doctype html><html lang="es"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>'+tipos[type]+'</title><style>@page{size:'+paper+';margin:9mm;@bottom-right{content:counter(page)}}*{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}body{font:11pt Arial;color:#172d38;margin:0 auto;max-width:280mm;padding:4mm}h1{font-size:17pt}h2{font-size:14pt}h3{font-size:11pt}header{border-bottom:2px solid #286458}p{white-space:pre-line}h2,h3{break-after:avoid}table{border-collapse:collapse;width:100%;margin:2mm 0 4mm}td,th{border:1px solid #9aabb0;padding:1mm;overflow-wrap:anywhere}th{background:#e8eff1}tr,.firma{break-inside:avoid}.calendar{table-layout:fixed;font-size:9pt}.bar{display:block;background:#307867;height:2mm}.sheet+.sheet{break-before:page}nav{padding:12px;background:#edf3f1}button{padding:8px;margin:4px}footer{margin-top:6mm}'+colors+'@media print{nav{display:none}body{padding:0;max-width:none}}</style><nav><button id="print">Imprimir / Guardar como PDF</button>'+(type>=2?'<button id="word">Descargar Word</button>':'')+'<button id="back">Regresar a la configuración</button><p>Para PDF elige Guardar como PDF en el navegador. Activa gráficos de fondo y selecciona impresión a color.</p></nav><main>'+body+'</main></html>');w.document.close();
+   w.document.write('<!doctype html><html lang="es"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>'+tipos[type]+'</title><style>@page{size:'+paper+';margin:9mm;@bottom-right{content:counter(page)}}*{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}body{font:11pt Arial;color:#172d38;margin:0 auto;max-width:280mm;padding:4mm}h1{font-size:17pt}h2{font-size:14pt}h3{font-size:11pt}header{border-bottom:2px solid #286458}p{white-space:pre-line}h2,h3{break-after:avoid}table{border-collapse:collapse;width:100%;margin:2mm 0 4mm}td,th{border:1px solid #9aabb0;padding:1mm;overflow-wrap:anywhere}th{background:#e8eff1}tr,.firma{break-inside:avoid}.calendar{table-layout:fixed;font-size:9pt}.calendar th:first-child{width:6mm}.calendar th:nth-child(2){width:22mm}.calendar td,.calendar th{padding:.6mm}.cover-end{break-after:page}.calendar thead{display:table-header-group}.bar{display:block;background:#307867;height:2mm}.sheet+.sheet{break-before:page}nav{padding:12px;background:#edf3f1}button{padding:8px;margin:4px}footer{margin-top:6mm}'+colors+'@media print{nav{display:none}body{padding:0;max-width:none}}</style><nav><button id="print">Imprimir / Guardar como PDF</button>'+(type>=2?'<button id="word">Descargar Word</button>':'')+'<button id="back">Regresar a la configuración</button><p>Para PDF elige Guardar como PDF en el navegador. Activa gráficos de fondo y selecciona impresión a color.</p></nav><main>'+body+'</main></html>');w.document.close();
    const logo=field('logo').files[0];if(logo){if(!['image/png','image/jpeg'].includes(logo.type)||logo.size>1024*1024)throw Error('Usa una insignia PNG o JPEG de hasta 1 MiB.');const img=w.document.createElement('img');img.src=URL.createObjectURL(logo);img.style.height='16mm';w.document.querySelector('header').prepend(img);await img.decode();URL.revokeObjectURL(img.src);}
    w.document.getElementById('print').onclick=()=>w.print();w.document.getElementById('back').onclick=()=>w.close();
    if(type>=2)w.document.getElementById('word').onclick=()=>descargarDocx(w.document.querySelector('main'),tipos[type]);
@@ -101,7 +102,7 @@ function descargarDocx(main,title){
  const xml=t=>String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
  const paragraph=(text,bold=false)=>'<w:p><w:r>'+(bold?'<w:rPr><w:b/></w:rPr>':'')+String(text).split('\n').map(t=>'<w:t xml:space="preserve">'+xml(t)+'</w:t>').join('<w:br/>')+'</w:r></w:p>';
  function convert(el){
-  if(el.tagName==='TABLE')return '<w:tbl><w:tblPr><w:tblBorders>'+['top','bottom','left','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="A8B4B9"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+Array.from(el.rows[0].cells,()=>'<w:gridCol/>').join('')+'</w:tblGrid>'+Array.from(el.rows,r=>'<w:tr>'+Array.from(r.cells,c=>'<w:tc>'+paragraph(c.innerText,c.tagName==='TH')+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>';
+  if(el.tagName==='TABLE')return '<w:tbl><w:tblPr><w:tblBorders>'+['top','bottom','left','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="A8B4B9"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+Array.from(el.rows[0].cells,()=>'<w:gridCol/>').join('')+'</w:tblGrid>'+Array.from(el.rows,r=>'<w:tr>'+Array.from(r.cells,c=>'<w:tc>'+paragraph(c.querySelector('.bar')?'▰'.repeat(Math.round(parseFloat(c.querySelector('.bar').style.width)/10)):c.innerText,c.tagName==='TH')+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>';
   if(['MAIN','HEADER','SECTION','FOOTER'].includes(el.tagName))return Array.from(el.children,convert).join('');
   return paragraph(el.innerText,/^H[1-3]$/.test(el.tagName));
  }

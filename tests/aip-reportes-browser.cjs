@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.AIP_PLAYWRIGHT||'playwright');
 async function run(){
- const browser=await chromium.launch({channel:process.env.AIP_BROWSER||'msedge'});
+ const browser=await chromium.launch({...(process.env.AIP_BROWSER_PATH?{executablePath:process.env.AIP_BROWSER_PATH}:{channel:'msedge'})});
  const out=process.argv[2];fs.mkdirSync(out,{recursive:true});
  try{
  const ctx=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block'});
