@@ -431,7 +431,7 @@ function diasDe(m, hora){ return m[String(hora)] || m[hora] || []; }
 function pipOk(nivel,hora,wd){ if(!plantilla) plantilla=plantillaDefault(); return diasDe(plantilla[nivel]||{},hora).indexOf(wd)>=0; }
 function colOk(nivel,hora,wd){ return diasDe((colegiado&&colegiado[nivel])||{},hora).indexOf(wd)>=0; }
 function esPersonalizacionAip(c){
-  return !!c&&(c.manual===true||['vacio','abierto','bloqueado'].includes(c.tipo));
+  return !!c&&(c.manual===true||c.aperturaAip===true||['vacio','abierto','bloqueado'].includes(c.tipo));
 }
 function esBloqueNoLectivo(fecha,nivel,hora){
   return ['feriado','gestion','vacaciones','vacio'].includes(celda(fecha,nivel,hora)?.tipo);
@@ -482,7 +482,9 @@ function slotActivo(fecha,nivel,hora,wd){
   return pipOk(nivel,hora,wd);
 }
 function horaGenerableAip(fecha,nivel,hora,wd){
-  return !esFeriado(fecha)&&pipOk(nivel,hora,wd)&&!esPersonalizacionAip(celda(fecha,nivel,hora))&&slotActivo(fecha,nivel,hora,wd);
+  const c=celda(fecha,nivel,hora);
+  const libre=!esPersonalizacionAip(c)||c.tipo==='abierto'||c.aperturaAip===true;
+  return libre&&!esFeriado(fecha)&&pipOk(nivel,hora,wd)&&slotActivo(fecha,nivel,hora,wd);
 }
 function esAsignacionAutomaticaAip(celda){
   return !!celda&&!celda.manual&&['grupo','soporte','man'].includes(celda.tipo);
@@ -729,6 +731,10 @@ function celda(fecha,nivel,hora){
   return esColegiadoMaterializado(dato)?undefined:dato;
 }
 function setCelda(fecha,nivel,hora,obj){ if(!plan[fecha]) plan[fecha]={}; if(!plan[fecha][nivel]) plan[fecha][nivel]={}; if(!obj) delete plan[fecha][nivel][hora]; else plan[fecha][nivel][hora]=obj; }
+function programarAutomaticoAip(fecha,nivel,hora,actividad){
+  if(celda(fecha,nivel,hora)?.tipo==='abierto')actividad.aperturaAip=true;
+  setCelda(fecha,nivel,hora,actividad);
+}
 function toggleLista(obj,nivel,hora,wd){
   if(!obj[nivel]) obj[nivel]={}; const key=String(hora);
   if(!obj[nivel][key]) obj[nivel][key]=(obj[nivel][hora]||[]).slice();
@@ -794,6 +800,7 @@ function liberarAsignacionesAip(days,niveles){
       if(!row)continue;
       for(const [hora,c] of Object.entries(row)){
         if(esColegiadoMaterializado(c)){ delete row[hora]; continue; }
+        if(c?.aperturaAip===true){row[hora]={tipo:'abierto',texto:'—',manual:true};continue;}
         if(esNoLectivoEditable(f)||esPersonalizacionAip(c)||['gestion','vacaciones','feriado'].includes(c?.tipo))continue;
         delete row[hora];
       }
@@ -809,7 +816,7 @@ function armarPrimariaMes(days){
     const g=rotPri[ip++%rotPri.length]; const modo=bloqueCfg(); let usar=act.slice();
     if(modo==='1') usar=act.slice(0,1);
     else if(modo==='2'){ usar=[]; for(let i=0;i<act.length-1;i++){ if(act[i+1]===act[i]+1){ usar=[act[i],act[i+1]]; break; } } if(!usar.length) usar=act.slice(0,2); }
-    act.forEach(h=>{ if(usar.indexOf(h)>=0) setCelda(f,'pri',h,{ tipo:'grupo', texto:g }); else setCelda(f,'pri',h,{ tipo:'man', texto:'Mantenimiento' }); });
+    act.forEach(h=>programarAutomaticoAip(f,'pri',h,usar.includes(h)?{tipo:'grupo',texto:g}:{tipo:'man',texto:'Mantenimiento'}));
   });
 }
 function horasConsecutivasSec(primera,segunda){
@@ -939,7 +946,7 @@ function aplicarAtencionesAip(rows,libres){
   const ocupadas=new Set();
   for(const r of rows){
     for(const h of [r.h1,r.h2]){
-      setCelda(r.date,'sec',h,{tipo:'grupo',seccion:r.seccion,area:r.area,doc:r.doc,
+      programarAutomaticoAip(r.date,'sec',h,{tipo:'grupo',seccion:r.seccion,area:r.area,doc:r.doc,
         ...(r.docenteId?{docenteId:r.docenteId}:{}),texto:r.seccion+' '+r.area+' '+r.doc});
       ocupadas.add(r.date+'|'+h);
     }
@@ -949,9 +956,9 @@ function aplicarAtencionesAip(rows,libres){
   for(const [date,horas] of libres){
     const sobrantes=new Set(horas.filter(h=>!ocupadas.has(date+'|'+h)));
     for(const h of sobrantes){
-      setCelda(date,'sec',h,{tipo:'soporte',texto:'Soporte'});soporte++;
+      programarAutomaticoAip(date,'sec',h,{tipo:'soporte',texto:'Soporte'});soporte++;
       if(sobrantes.has(h+1)&&horasConsecutivasSec(h,h+1)){
-        setCelda(date,'sec',h+1,{tipo:'man',texto:'Mantenimiento'});mantenimiento++;
+        programarAutomaticoAip(date,'sec',h+1,{tipo:'man',texto:'Mantenimiento'});mantenimiento++;
         sobrantes.delete(h+1);
         alternativas.push({date,h1:h,h2:h+1});
       }else{
@@ -976,6 +983,12 @@ function validarAsignacionesSemanaAip(dias,nivel,original){
     }
   }
 }
+function cierresRondasAip(anio,calendario=plan){
+  return Object.entries(calendario).filter(([fecha])=>fecha.startsWith(anio+'-')&&IEAipDistribucion.schoolMonth(fecha.slice(0,7)))
+    .flatMap(([date,dia])=>(Array.isArray(dia?.cierresAip)?dia.cierresAip:[])
+      .filter(c=>Number.isInteger(c?.h2)&&c.h2>=0&&c.h2<=24&&['sin-cobertura','continuidad'].includes(c.reason))
+      .map(({h2,reason})=>({date,h2,reason})));
+}
 function generarPeriodoAip(meses,silencio=false,niveles=['pri','sec'],diasExactos=null){
   const elegidos=[...new Set(meses)].filter(m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m)).sort();
   if(!elegidos.length)return false;
@@ -994,6 +1007,7 @@ function generarPeriodoAip(meses,silencio=false,niveles=['pri','sec'],diasExacto
     plan=structuredClone(original);
     liberarAsignacionesAip(diasPri,['pri']);
     liberarAsignacionesAip(diasSec,['sec']);
+    for(const dia of diasSec){const fecha=ymd(dia);if(plan[fecha])delete plan[fecha].cierresAip;}
     const nombres=docentesAip(),universo=inventarioAip(nombres);
     const propuestas=[];
     for(const anio of new Set(mesesSec.map(m=>m.slice(0,4)))){
@@ -1001,17 +1015,23 @@ function generarPeriodoAip(meses,silencio=false,niveles=['pri','sec'],diasExacto
       const history=historialAip(anio,nombres),datos=oportunidadesAip(dias,nombres);
       const horizonte=!diasExactos&&mesesAnio.length===10?datos:oportunidadesAip(diasEscolaresAip(anio),nombres,true);
       const {target}=universoRondasAip(anio,universo);
-      const before=motor.rounds(target,motor.completeBlocks(historialAip(anio,nombres,original),horasConsecutivasSec));
+      const before=motor.rounds(target,motor.completeBlocks(historialAip(anio,nombres,original),horasConsecutivasSec),cierresRondasAip(anio,original));
       const selectedDates=new Set(dias.map(ymd)),first=ymd(dias[0]);
       const protectedBlocks=[...before.credits].filter(([,r])=>r.row.date>=first&&!selectedDates.has(r.row.date)).map(([id])=>id);
-      const entrada={history,opportunities:datos.opportunities,target,consecutive:horasConsecutivasSec,protectedBlocks};
-      const rows=motor.solve(entrada),resultado=motor.validate(entrada,rows);
-      const inicial=motor.rounds(target,motor.completeBlocks(history.filter(r=>r.date<first),horasConsecutivasSec));
-      propuestas.push({anio,rows,history,resultado,datos,horizonte,universo,inicial,before});
+      const closures=cierresRondasAip(anio);
+      const entrada={history,opportunities:datos.opportunities,target,consecutive:horasConsecutivasSec,protectedBlocks,
+        closures,canClose:date=>selectedDates.has(date)};
+      const solution=motor.solve(entrada),resultado=motor.validate(entrada,solution);
+      const inicial=motor.rounds(target,motor.completeBlocks(history.filter(r=>r.date<first),horasConsecutivasSec),closures.filter(c=>c.date<first));
+      propuestas.push({anio,rows:solution.rows,cierres:solution.closures,history,resultado,datos,horizonte,universo,inicial,before});
     }
     // Apply only after validating every year's proposal.
     if(niveles.includes('pri'))for(const dias of diasPorMes.values())armarPrimariaMes(dias);
     for(const propuesta of propuestas){
+      for(const {date,h2,reason} of propuesta.cierres){
+        const dia=plan[date]||(plan[date]={});
+        (dia.cierresAip ||= []).push({h2,reason});
+      }
       const extras=aplicarAtencionesAip(propuesta.rows,propuesta.datos.libres);
       informes.push(informeDistribucionAip(propuesta,extras));
     }
@@ -1042,7 +1062,9 @@ function informeDistribucionAip({anio,rows,history,resultado,datos,horizonte,uni
   }
   const causas=new Map();
   const compatibles=new Set(horizonte.opportunities.map(motor.key));
-  for(const key of resultado.rounds.pending){
+  const estado=resultado.rounds;
+  const pendientes=estado.start?[...estado.pending]:estado.closed.at(-1)?.pending||[...estado.pending];
+  for(const key of pendientes){
     const posibles=opciones.get(key);
     const diagnostico=horizonte.diagnostico.get(key);
     const motivos=posibles?.size?['Oportunidad presente; revisar capacidad, secuencia o límite mensual']:
@@ -1053,13 +1075,13 @@ function informeDistribucionAip({anio,rows,history,resultado,datos,horizonte,uni
   const excesosHistoricos=IEAipEstadisticas.monthlyExcesses(history);
   const mensualesLimitadas=new Set(datos.opportunities.filter(fila=>(previo.months.get(motor.monthly(fila))||0)>0).map(motor.monthly));
   const repeticiones=motor.adjacentMonths(resultado.months).filter(r=>autom.has(r.month+'|'+r.combo)||autom.has(r.previous+'|'+r.combo));
-  const estado=resultado.rounds;
   const alternativas=IEAipEstadisticas.unusedBlocks(estado,resultado.months,datos.opportunities,extras.alternativas);
   return {anio,covered:resultado.counts.map(m=>m.size),newCombos:resultado.combos.size-previo.combos.size,
-    pending:estado.pending.size,hours:rows.length*2,extras,causas,excesosHistoricos,
+    pending:pendientes.length,hours:rows.length*2,extras,causas,excesosHistoricos,
     oportunidades:datos.opportunities.length,mensualesLimitadas,repeticiones,estado,
-    inicial:inicial.completed.length+1,nuevas:Math.max(0,estado.completed.length-before.completed.length),
-    institucional:universo.size,compatibles:[...universo.keys()].filter(id=>compatibles.has(id)).length,alternativas};
+    inicial:inicial.closed.length+1,nuevas:Math.max(0,estado.completed.length-before.completed.length),
+    institucional:universo.size,compatibles:[...universo.keys()].filter(id=>compatibles.has(id)).length,
+    pendientesCompatibles:pendientes.filter(id=>compatibles.has(id)).length,alternativas};
 }
 function detalleExcesoAip({hours,manual,inherited}){
   return hours+' horas programadas (manuales: '+manual+' · heredadas sin marca manual: '+inherited+')';
@@ -1078,14 +1100,17 @@ function renderInformeAip(){
     reasons.textContent=['Oportunidades compatibles evaluadas: '+i.oportunidades,
       'Universo institucional: '+i.institucional,'Universo autorizado: '+i.estado.target.size,
       'Combinaciones compatibles de marzo a diciembre: '+i.compatibles,'Exclusiones: '+(i.institucional-i.estado.target.size),
+      'Combinaciones sin oportunidad en todo el año: '+(i.institucional-i.compatibles),
+      'Pendientes de la ronda con oportunidad compatible en el año: '+i.pendientesCompatibles,
       ...[...i.causas].map(([causa,total])=>causa+': '+total),
       'Combinaciones mensuales limitadas por atención previa: '+i.mensualesLimitadas.size].join(' · ');
     const rounds=document.createElement('p'),estado=i.estado;
-    rounds.textContent='Ronda inicial: '+i.inicial+' · Ronda activa al finalizar: '+(estado.completed.length+1)+
+    rounds.textContent='Ronda inicial: '+i.inicial+' · Ronda activa al finalizar: '+(estado.closed.length+1)+
       ' · Rondas completas en el año: '+estado.completed.length+' ('+i.nuevas+' adicionales)'+
-      ' · Avance: '+(estado.target.size-estado.pending.size)+' de '+estado.target.size+
+      ' · Rondas parciales: '+estado.partial.length+
+      ' · Pendientes de la última ronda iniciada: '+i.pending+
       ' · Repeticiones mensuales válidas: '+i.repeticiones.length+' · Anomalías históricas: '+estado.anomalies.length+
-      ' · Repeticiones nuevas en la misma ronda e inicios anticipados: 0.';
+      ' · Repeticiones nuevas dentro de una ronda: 0.';
     const issues=document.createElement('ul'),catalog=inventarioAip(docentesAip());
     for(const r of i.repeticiones){
       const li=document.createElement('li'),fila=catalog.get(r.combo),label=fila?[fila.doc,fila.course,fila.section].join(' · '):JSON.parse(r.combo).join(' · ');
@@ -1148,7 +1173,8 @@ function render(){
     }
     if(hora==='R') return '<td class="c-rec">RECREO</td>';
     if(esColegiadoReservado(f,nivel,hora)) return '<td class="c-col" onclick="clicCelda(\''+f+'\',\''+nivel+'\',\''+hora+'\')">Colegiado AIP</td>';
-    const c=celda(f,nivel,hora);
+    const almacenada=celda(f,nivel,hora);
+    const c=almacenada?.aperturaAip&&!pipOk(nivel,hora,wd)?{tipo:'abierto',texto:'—',manual:true}:almacenada;
     if(c && (esPersonalizacionAip(c) || c.tipo==='gestion' || c.tipo==='vacaciones' || c.tipo==='feriado')){
       const texto=['vacio','bloqueado'].includes(c.tipo)?'':(c.texto|| (c.tipo==='feriado'?'Feriado':'—'));
       return '<td class="'+clsDe(c.tipo)+'" onclick="clicCelda(\''+f+'\',\''+nivel+'\',\''+hora+'\')">'+texto+'</td>';
@@ -1553,7 +1579,7 @@ function opcionesEstadisticasAip(form,catalog){
 }
 function renderRondasAip(box,anio,catalogo,historico,horizonte){
   const motor=IEAipDistribucion,{target,exclusiones}=universoRondasAip(anio,catalogo);
-  const estado=motor.rounds(target,motor.completeBlocks(historico,horasConsecutivasSec));
+  const estado=motor.rounds(target,motor.completeBlocks(historico,horasConsecutivasSec),cierresRondasAip(anio));
   const compatible=new Set(horizonte.opportunities.map(motor.key));
   const anomalias=new Set(estado.anomalies.map(({row})=>motor.key(row)));
   const acreditadas=new Map(),ultima=new Map();
@@ -1565,12 +1591,12 @@ function renderRondasAip(box,anio,catalogo,historico,horizonte){
   for(const row of historico)ultima.set(motor.key(row),row.date);
   const nombre=row=>[row.doc,etiquetaCursoAip(row.course),row.section].join(' · ');
   const label=id=>catalogo.has(id)?nombre(catalogo.get(id)):JSON.parse(id).join(' · ');
-  const momento=(r,h)=>r?r.date+' · '+h+'ª hora ('+(HSEC().find(([n])=>n===h)?.[1]||'tramo histórico')+')':'—';
+  const momento=(r,h)=>r?r.date+' · '+(h===0?'Inicio del día':h+'ª hora ('+(HSEC().find(([n])=>n===h)?.[1]||'tramo histórico')+')'):'—';
   const atendidas=estado.target.size-estado.pending.size;
   const avance=estado.target.size?(atendidas===estado.target.size?'100':String(Math.floor(atendidas*10000/estado.target.size)/100))+' %':'—';
   const h=document.createElement('h3');h.className='font-bold';h.textContent='Rondas de cobertura · Secundaria · '+anio;box.append(h);
   const p=document.createElement('p');
-  p.textContent='Rondas completadas: '+estado.completed.length+' · Universo institucional: '+catalogo.size+' · Universo autorizado: '+target.length+
+  p.textContent='Rondas completadas: '+estado.completed.length+' · Rondas parciales: '+estado.partial.length+' · Universo institucional: '+catalogo.size+' · Universo autorizado: '+target.length+
     ' · Compatibles en el periodo escolar: '+[...catalogo.keys()].filter(id=>compatible.has(id)).length+
     ' · Sin oportunidad compatible: '+[...catalogo.keys()].filter(id=>!compatible.has(id)).length+
     ' · Horas programadas del año: '+historico.length+' · Anomalías históricas: '+estado.anomalies.length;
@@ -1580,13 +1606,33 @@ function renderRondasAip(box,anio,catalogo,historico,horizonte){
     const nota=document.createElement('p');nota.textContent='Horas de enero y febrero conservadas: '+fuera+'. Quedan fuera de las rondas escolares.';
     box.append(nota);
   }
-  const filas=estado.completed.map(({start,close},i)=>[i+1,target.length+' de '+target.length,'100 %','Completada',momento(start,start.h1),momento(close,close.h2)]);
-  if(target.length)filas.push([estado.completed.length+1,atendidas+' de '+target.length,avance,
+  const motivo={continuidad:'Continuidad con pendientes recuperables en rondas siguientes','sin-cobertura':'Sin cobertura adicional en la búsqueda del tramo'};
+  const filas=estado.closed.map(({number,start,close,reason,pending})=>{
+    const cubiertas=target.length-pending.length;
+    return [number,cubiertas+' de '+target.length,Math.floor(cubiertas*10000/target.length)/100+' %',pending.length?'Cerrada parcialmente':'Completada',momento(start,start.h1),momento(close,close.h2)];
+  });
+  if(target.length)filas.push([estado.closed.length+1,atendidas+' de '+target.length,avance,
     (atendidas?'En progreso':'Disponible')+' · '+estado.pending.size+' pendientes',momento(estado.start,estado.start?.h1),'—']);
   box.append(tablaEstadisticasAip('Avance anual de rondas',['Ronda','Combinaciones','Avance','Estado','Inicio','Último tramo del cierre'],filas));
   const siguiente=document.createElement('p');
-  siguiente.textContent=target.length?'Ronda '+(estado.completed.length+2)+' bloqueada hasta completar la ronda '+(estado.completed.length+1)+'.':'Sin combinaciones en el universo autorizado.';
+  siguiente.textContent=target.length?'Las combinaciones pendientes conservan prioridad acumulativa en las siguientes rondas.':'Sin combinaciones en el universo autorizado.';
   box.append(siguiente);
+  if(estado.partial.length){
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='Ver pendientes y motivos de cierres parciales';
+    details.append(summary,tablaEstadisticasAip('Cierres parciales',['Ronda','Motivo','Combinaciones pendientes'],
+      estado.partial.map(r=>[r.number,motivo[r.reason],r.pending.map(label).join(' · ')])));box.append(details);
+  }
+  const oportunidadesPorCombo=new Map();
+  for(const r of horizonte.opportunities){const id=motor.key(r);oportunidadesPorCombo.set(id,(oportunidadesPorCombo.get(id)||0)+1);}
+  const horasPorCombo=motor.summarize(historico,[]).combos;
+  if(target.length){
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='Deuda de atención pedagógica';
+    const deuda=[...estado.debt].sort((a,b)=>b[1].streak-a[1].streak||b[1].missed-a[1].missed||motor.compare(a[0],b[0]));
+    details.append(summary,tablaEstadisticasAip('Prioridad por combinación',['Combinación','Rondas pendientes','Pendientes consecutivas','Recuperaciones','Bloques','Horas','Última atención','Oportunidades compatibles'],
+      deuda.map(([id,d])=>[label(id),d.missed,d.streak,d.recovered,estado.complete.get(id)||0,horasPorCombo.get(id)||0,ultima.get(id)||'—',oportunidadesPorCombo.get(id)||0])));box.append(details);
+  }
   const retiradas=new Set(historico.map(motor.key).filter(id=>!catalogo.has(id)));
   if(retiradas.size){
     const warning=document.createElement('p');
@@ -1708,10 +1754,11 @@ function renderEstadisticasAip(){
     while(cerradas<ronda.estado.completed.length&&motor.month(ronda.estado.completed[cerradas].close)<=fecha)cerradas++;
     const {conteo}=registrosCalendarioAip(diasMes(fecha),'sec',{},nombres),total=ronda.estado.target.size;
     return [NOM_MES[mes],acreditadas.size+' de '+total,total?Math.floor(acreditadas.size*10000/total)/100+' %':'—',
-      cerradas,conteo.grupo,conteo.soporte,conteo.man];
+      cerradas,conteo.grupo,conteo.soporte,conteo.man,ronda.estado.partial.filter(r=>motor.month(r.close)<=fecha).length,
+      conteo.grupo+conteo.soporte+conteo.man?Math.round(conteo.grupo*100/(conteo.grupo+conteo.soporte+conteo.man))+' %':'—'];
   });
   rondaBox.append(tablaEstadisticasAip('Cobertura acumulada y horas de Secundaria',
-    ['Mes','Combinaciones acreditadas','Cobertura','Rondas cerradas','Atención','Soporte','Mantenimiento'],filasMes));
+    ['Mes','Combinaciones acreditadas','Cobertura','Rondas completas','Atención','Soporte','Mantenimiento','Rondas parciales','Aprovechamiento'],filasMes));
   const informe=IEAipEstadisticas.report({catalog,history:historico,opportunities:datos.opportunities,from:ym(desde),to:ym(hasta),filter,consecutive:horasConsecutivasSec});
   const pct=(a,b)=>b?Math.round(a*100/b)+'%':'—';
   output.append(tablaEstadisticasAip('Cobertura de Secundaria',

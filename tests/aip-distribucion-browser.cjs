@@ -92,10 +92,11 @@ async function run(){
    const registered=new Set(Object.values(getHS()).flatMap(w=>Object.values(w)).flatMap(h=>Object.values(h)).map(r=>normDoc(r.doc)));
    return {teachers:docs.size,sections:sections.size,courses:courses.size,combos:combos.size,pendingTeachers:registered.size-docs.size,
     maxMonthly:Math.max(0,...monthly.values()),repeats,hours,support,maintenance,conflicts,outside,elapsedMs,
+    closures:typeof cierresRondasAip==='function'?cierresRondasAip('2026'):[],
     history:historialAip('2026'),target:[...inventarioAip(docentesAip()).keys()],adjacent:horasPed('sec').filter(h=>horasConsecutivasSec(h,h+1))};
   });
-  const {history,target,adjacent,...metrics}=measured;
-  const rounds=audit.rounds(target,audit.completeBlocks(history,(a,b)=>b===a+1&&adjacent.includes(a)));
+  const {history,target,adjacent,closures,...metrics}=measured;
+  const rounds=audit.rounds(target,audit.completeBlocks(history,(a,b)=>b===a+1&&adjacent.includes(a)),closures);
   const earned=[...rounds.credits.values()].map(credit=>credit.row);
   const cumulative=['2026-03','2026-04','2026-05'].map(m=>new Set(earned.filter(r=>audit.month(r)<=m).map(audit.key)).size);
   return {...metrics,cumulative,marchHours:history.filter(r=>audit.month(r)==='2026-03').length,
@@ -137,8 +138,8 @@ async function run(){
    const protectedState=await p.evaluate(()=>JSON.stringify([plan['2026-02-09'],plan['2027-03-01'],colegiado,programacionesColegiado,cursosPorMes]));
    const modern=await measure(p);
    assert.equal(modern.conflicts+modern.outside+modern.withoutRoundCredit,0);assert.ok(modern.maxMonthly<=2);
-   assert.equal(modern.pending,oldMetrics.pending);
-   assert.ok(modern.cumulative[0]>oldMetrics.cumulative[0]&&modern.lastCredit<=oldMetrics.lastCredit);
+   assert.ok(modern.combos>=oldMetrics.combos);
+   assert.ok(modern.cumulative[0]>oldMetrics.cumulative[0]&&modern.hours>=oldMetrics.hours);
    assert.equal(await p.evaluate(()=>JSON.stringify([plan['2026-02-09'],plan['2027-03-01'],colegiado,programacionesColegiado,cursosPorMes])),protectedState);
    assert.equal(await p.evaluate(()=>{
     const before=JSON.stringify(plan),stored=localStorage.getItem(KEY);
@@ -150,7 +151,10 @@ async function run(){
     try{return generarPeriodoAip(['2026-03','2026-04'],true)===false&&before===JSON.stringify(plan)&&before===localStorage.getItem(KEY);}
     finally{IEAipDistribucion.validate=assertValid;}
    }),true);
-   if(width===1366)assert.equal(await p.evaluate(()=>{const before=JSON.stringify(plan);armarAnio();return before===JSON.stringify(plan);}),true);
+   if(width===1366){
+    const repeated=await p.evaluate(()=>{const before=structuredClone(plan);armarAnio();return {before,after:plan};});
+    assert.deepEqual(repeated.after,repeated.before);
+   }
    if(process.env.IE_AIP_EVIDENCE)for(const month of twoMonths)await monthCapture(p,month,'cierre-calendario-'+month+'-'+width);
    assert.match(await p.locator('#boxInformeAip').textContent(),/Motivos de Soporte y Mantenimiento/);
    await p.getByText(/Motivos de Soporte y Mantenimiento/).click();
@@ -226,7 +230,14 @@ async function run(){
     showAipTab('estadisticas');
    });
    assert.match(await progress.innerText(),/1 de 2[\s\S]*50 %/);
-   assert.match(await p.locator('#rondasAip').innerText(),/Ronda 2 bloqueada/);
+   assert.match(await p.locator('#rondasAip').innerText(),/Rondas parciales: 2/);
+   const closures=await p.evaluate(()=>cierresRondasAip('2026'));
+   assert.equal(closures.length,2);
+   await p.evaluate(()=>subirAipNube());
+   assert.equal(Object.values(f.package().plan).flatMap(d=>d.cierresAip||[]).length,2);
+   await p.evaluate(()=>{plan={};return bajarAipNube();});
+   await p.reload();await p.locator('#tabBtnEstadisticas').click();
+   assert.deepEqual(await p.evaluate(()=>cierresRondasAip('2026')),closures);
    assert.equal(await p.getByRole('button',{name:'Autorizar exclusión'}).count(),0);
    if(process.env.IE_AIP_EVIDENCE)await progress.screenshot({path:path.join(process.env.IE_AIP_EVIDENCE,'cierre-ronda-bloqueada-'+width+'.png')});
    await p.evaluate(()=>{
@@ -243,7 +254,7 @@ async function run(){
    await p.reload();await p.locator('#tabBtnEstadisticas').click();
    assert.match(await p.locator('#rondasAip').innerText(),/Universo institucional: 2 · Universo autorizado: 1/);
    await p.getByRole('button',{name:'Reincorporar'}).click();
-   assert.match(await p.locator('#rondasAip').innerText(),/Ronda 2 bloqueada/);
+   assert.match(await p.locator('#rondasAip').innerText(),/prioridad acumulativa/);
    assert.equal(await p.evaluate(()=>{
     const fecha='2026-05-04';
     plantilla.sec={};plan={};
@@ -271,7 +282,7 @@ async function run(){
     return {wednesday,thursday,retained,colegiado:esColegiadoReservado('2026-05-14','sec',1)};
    });
    assert.deepEqual(dynamicStarts,{wednesday:['2026-03-25',5,6],thursday:['2026-05-21',1,2],retained:true,colegiado:true});
-   assert.deepEqual(f.requests,['saveaip','loadaip','saveaip','loadaip']);assert.deepEqual(f.external,[]);assert.deepEqual(f.errors,[]);
+   assert.deepEqual(f.requests,['saveaip','loadaip','saveaip','loadaip','saveaip','loadaip']);assert.deepEqual(f.external,[]);assert.deepEqual(f.errors,[]);
    console.log(JSON.stringify({width,old:oldMetrics,new:modern,cleaned,cloudChars,oldCompatible,compatible,dynamicStarts}));
    await f.ctx.close();
    const weekly=await fixture(width,current),page=weekly.page;

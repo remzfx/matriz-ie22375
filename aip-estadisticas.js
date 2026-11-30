@@ -21,18 +21,20 @@
    if(!bySlot.has(id))bySlot.set(id,[]);
    if(state.target.has(motor.key(row)))bySlot.get(id).push(row);
   }
-  const credits=[...state.credits.values()],pending=new Set(state.target);
-  let index=0;
+  const credits=[...state.credits.values()],seen=new Set();
+  const before=(r,b)=>r.date<b.date||(r.date===b.date&&r.h2<b.h1);
+  let index=0,closure=0;
   return alternatives.slice().sort((a,b)=>motor.compare(a.date,b.date)||a.h1-b.h1).map(block=>{
    while(index<credits.length){
     const {row}=credits[index];
-    if(row.date>block.date||(row.date===block.date&&row.h2>=block.h1))break;
-    pending.delete(motor.key(row));
-    if(!pending.size)for(const id of state.target)pending.add(id);
+    if(!before(row,block))break;
+    while(closure<credits[index].round-1){seen.clear();closure++;}
+    seen.add(motor.key(row));
     index++;
    }
    const candidates=bySlot.get(slot(block))||[];
-   const active=candidates.filter(r=>pending.has(motor.key(r)));
+   while(closure<state.closed.length&&before(state.closed[closure].close,block)){seen.clear();closure++;}
+   const active=candidates.filter(r=>!seen.has(motor.key(r)));
    let reason;
    if(!block.h2)reason='Sin segundo tramo libre y consecutivo';
    else if(!bySlot.has(slot(block)))reason='Sin candidato compatible para el bloque';
