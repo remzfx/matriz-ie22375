@@ -528,15 +528,11 @@
      const deferred=choice.covered.filter(r=>!waiting.has(key(r)));
      if(deferred.some(r=>month(firstByCombo.get(key(r)))<finalMonth))continue;
      const reserved=new Set(choice.proposed.flatMap(r=>[cell(r.date,r.h1),cell(r.date,r.h2)]));
-     const spare=new Set();
-     for(const r of repeats){
-      if(endSlot(r)<=slot||!waiting.has(key(r))||reserved.has(cell(r.date,r.h1))||reserved.has(cell(r.date,r.h2)))continue;
-      spare.add(month(r));
-     }
-     // Require evidence of recurring idle capacity, or an existing debt to
-     // preserve when just one intermediate month remains. The full plan's
-     // slots stay available for combinations that have yet to be served.
-     if(spare.size<2&&!(spare.size&&deferred.some(r=>debt.get(key(r))?.streak)))continue;
+     const spare=repeats.some(r=>endSlot(r)>slot&&waiting.has(key(r))&&
+      !reserved.has(cell(r.date,r.h1))&&!reserved.has(cell(r.date,r.h2)));
+     // A single usable block can justify continuing if it leaves the full
+     // plan's reserved blocks free for the combinations still waiting.
+     if(!spare)continue;
     }
     choice=earliest(early);reason='continuidad';break;
    }

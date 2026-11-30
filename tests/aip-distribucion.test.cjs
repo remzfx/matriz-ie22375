@@ -267,6 +267,18 @@ test('there is no fixed round count and the monthly cap remains active',()=>{
  const june=edge('2026-06-12',1,'A'), sameMonth=edge('2026-06-19',1,'A'), july=edge('2026-07-03',1,'A');
  assert.deepEqual(run([],[june,sameMonth,july],target),[june,july]);
 });
+for(const lateMonth of [5,7,11]){
+ test('a single unused intermediate block justifies continuing before month '+lateMonth,()=>{
+  const dates=[lateMonth-2,lateMonth-1,lateMonth].map(m=>'2026-'+String(m).padStart(2,'0')+'-11');
+  const a=dates.map(date=>edge(date,1,'A','MAT','1A'));
+  const b=edge(dates[2],3,'B','COM','2A');
+  const {rows,state}=runPlan([],a.concat(b),targetOf(a[0],b));
+  assert.deepEqual(rows,a.concat(b));
+  assert.equal(state.partial.length,2);
+  assert.equal(state.completed.length,1);
+  assert.equal(state.debt.get(motor.key(b)).recovered,1);
+ });
+}
 test('the first December opportunity does not idle a compatible classroom from April through November',()=>{
  const a=Array.from({length:10},(_,i)=>edge('2026-'+String(i+3).padStart(2,'0')+'-10',1,'A','MAT','1A'));
  const b=edge(a.at(-1).date,3,'B','COM','2A');
