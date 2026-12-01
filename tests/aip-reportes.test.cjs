@@ -33,6 +33,9 @@ test('El informe usa el conteo completo del calendario incluyendo soporte y mant
  const act=api.documentBody(3,['2026-03'],['pri']);
  assert.match(act,/Ejecución declarada únicamente en lo verificado\./);
  assert.doesNotMatch(act,/100 % de cumplimiento|ejecutado al 100/i);
+ assert.match(act,/<p class="report-period">MARZO 2026<\/p>/);
+ assert.match(act,/<footer class="report-close"><p class="close-context">[^<]*Programación del periodo: 2 h de atención pedagógica y 2 h de colegiado/);
+ assert.match(act,/<div class="signatures">.*Firma del PIP.*V\.° B\.° de Dirección/);
 });
 
 test('Estadísticas AIP y Reportes AIP coinciden con cantidades distintas de docentes (2), cursos (3), secciones (4) y combinaciones (5)',()=>{
@@ -151,4 +154,9 @@ test('Exportación DOCX genera paquete OPC válido con CRC-32 verificable, dimen
  assert.match(docXml,/w:tblW w:w="5000" w:type="pct"/);
  assert.match(docXml,/Atención°/);
  assert.match(docXml,/▰{5}/);
+ assert.match(docXml,/<w:trPr><w:cantSplit\/><w:tblHeader\/><\/w:trPr>/);
+ assert.equal((docXml.match(/<w:cantSplit\/>/g)||[]).length,2);
+ assert.match(docXml,/<w:keepNext\/>/);
+ assert.match(entries.get('word/styles.xml').toString(),/w:styleId="Heading1".*?<w:keepNext\/><w:keepLines\/>/);
+ assert.match(entries.get('word/footer1.xml').toString(),/w:instr=" PAGE "/);
 });
