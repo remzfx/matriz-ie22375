@@ -479,6 +479,16 @@
       return { ok: true, estudiantes: lista, total: lista.length, fechaHoraServidor: isoDemo() };
     },
 
+    ecreVerificarSolicitudDigitacion: function (p) {
+      var db = leerBaseDemo(), ses = validarSesionDemo(db, p.sesionToken);
+      if (!ses.ok) return ses;
+      var fila = db.RESPUESTAS.find(function(r){return r.SOLICITUD_ID === p.solicitudId;});
+      if (!fila) return {ok:true, encontrado:false};
+      if (fila.SESION_ID !== ses.fila.SESION_ID || fila.INTEGRIDAD_SHA256 !== sha256SimpleDemo(JSON.stringify([p.evaluacionId,p.seccion,p.estudianteId,p.respuestas])))
+        return {ok:false,codigo:'SOLICITUD_CONFLICTO'};
+      return {ok:true,encontrado:true,registroId:fila.REGISTRO_ID,solicitudId:p.solicitudId,evaluacionId:p.evaluacionId,
+        estudianteId:p.estudianteId,fechaHoraServidor:fila.FECHA_HORA_SERVIDOR};
+    },
     ecreGuardarRespuestasDigitacion: function (p) {
       var falloActivo = '';
       try { falloActivo = localStorage.getItem(DEMO_FAULT_KEY) || ''; } catch (_) {}
@@ -540,6 +550,7 @@
               idempotentReplay: true,
               codigo: 'CONFIRMADO_PREVIAMENTE',
               registroId: prev.REGISTRO_ID,
+              solicitudId: p.solicitudId,
               evaluacionId: prev.EVALUACION_ID,
               estudianteId: prev.ESTUDIANTE_ID,
               fechaHoraServidor: prev.FECHA_HORA_SERVIDOR,
@@ -604,6 +615,7 @@
         idempotentReplay: false,
         codigo: 'ALMACENADO',
         registroId: regId,
+        solicitudId: p.solicitudId,
         evaluacionId: p.evaluacionId,
         estudianteId: p.estudianteId,
         fechaHoraServidor: ts,

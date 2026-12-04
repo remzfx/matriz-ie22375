@@ -146,6 +146,21 @@
     .alert-ok { background: var(--ok-bg); color: #065f46; border-color: #6ee7b7; }
     .alert-warn { background: var(--warn-bg); color: #92400e; border-color: #fcd34d; }
     .alert-err { background: var(--err-bg); color: #991b1b; border-color: #fca5a5; }
+    .recovery-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: #fffbeb;
+      border: 2px solid #f59e0b;
+      color: #78350f;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
     .selectors-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -218,6 +233,7 @@
     .pill-pending.complete { background: #dcfce7; color: #166534; }
     .pill-marked { background: #dbeafe; color: #1e40af; }
     .pill-blank { background: #e2e8f0; color: #334155; }
+    .pill-draft { background: #f1f5f9; color: #475569; font-size: 0.76rem; }
     .progress-track {
       width: 100%;
       height: 10px;
@@ -400,6 +416,16 @@
       color: #475569;
       border-style: dashed;
     }
+    .retry-status {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
     .modal-actions {
       display: flex;
       flex-wrap: wrap;
@@ -431,9 +457,10 @@
       <div>
         <p id="lblInstitucion" style="margin:0;font-weight:700;font-size:0.84rem;color:#bfdbfe;">I.E. N.° 22375 — Santa Rosa</p>
         <h1>ECRE — Hoja de Digitación de Respuestas</h1>
-        <p id="lblSubtituloSesion">Transcripción de alternativas marcadas · Sin calificación en pantalla</p>
+        <p id="lblSubtituloSesion">Digitación local rápida · Envío atómico único · Sin calificación en pantalla</p>
       </div>
       <div class="session-meta">
+        <span id="chipConexionRed" class="chip hidden">En línea</span>
         <span id="chipAnio" class="chip hidden">Año —</span>
         <span id="chipContadorEstacion" class="chip hidden">Registrados hoy: 0</span>
         <button id="btnCambiarSesion" type="button" class="btn btn-ghost-light hidden">Cambiar sesión</button>
@@ -444,7 +471,7 @@
     <section id="vistaIngresoSesion" class="card session-gate" aria-labelledby="tituloIngresoSesion">
       <h2 id="tituloIngresoSesion" style="margin:0 0 6px;font-size:1.2rem;">Autorización de Sesión de Digitación</h2>
       <p style="margin:0 0 16px;color:var(--muted);font-size:0.92rem;">
-        Ingrese el código temporal habilitado por el docente responsable del Aula de Innovación Pedagógica.
+        Ingrese el código temporal habilitado por el responsable ECRE. Soporta digitación simultánea local y envío único protegido.
       </p>
       <form id="formIngresoSesion">
         <div class="field" style="margin-bottom:12px;">
@@ -452,24 +479,9 @@
           <input id="inputCodigoSesion" type="text" required autocomplete="off" spellcheck="false" placeholder="Ej. ECRE-A1B2C3-D4E5F6">
         </div>
         <div class="field" style="margin-bottom:16px;">
-          <label for="inputEstacionInicial">Equipo / Estación AIP</label>
+          <label for="inputEstacionInicial">Equipo / Estación concurrente</label>
           <select id="inputEstacionInicial">
-            <option value="PC-01">PC-01 · Aula de Innovación</option>
-            <option value="PC-02">PC-02 · Aula de Innovación</option>
-            <option value="PC-03">PC-03 · Aula de Innovación</option>
-            <option value="PC-04">PC-04 · Aula de Innovación</option>
-            <option value="PC-05">PC-05 · Aula de Innovación</option>
-            <option value="PC-06">PC-06 · Aula de Innovación</option>
-            <option value="PC-07">PC-07 · Aula de Innovación</option>
-            <option value="PC-08">PC-08 · Aula de Innovación</option>
-            <option value="PC-09">PC-09 · Aula de Innovación</option>
-            <option value="PC-10">PC-10 · Aula de Innovación</option>
-            <option value="PC-11">PC-11 · Aula de Innovación</option>
-            <option value="PC-12">PC-12 · Aula de Innovación</option>
-            <option value="PC-13">PC-13 · Aula de Innovación</option>
-            <option value="PC-14">PC-14 · Aula de Innovación</option>
-            <option value="PC-15">PC-15 · Aula de Innovación</option>
-            <option value="DOCENTE-PIP">Docente / PIP (Digitación por lote)</option>
+            <option value="PC-01">PC-01</option>
           </select>
         </div>
         <button id="btnValidarSesion" type="submit" class="btn btn-primary" style="width:100%;">Habilitar formulario de digitación</button>
@@ -483,6 +495,16 @@
 
     <div id="zonaMensajes" class="alert-box hidden" role="alert" aria-live="assertive"></div>
     <div id="zonaExito" class="alert-box alert-ok hidden" role="status" aria-live="polite"></div>
+
+    <!-- Barra de recuperación segura ante corte de Internet o respuesta perdida -->
+    <div id="barraRecuperacionRed" class="recovery-bar hidden" role="status" aria-live="polite">
+      <div id="textoRecuperacionRed">
+        Se conservó temporalmente un examen pendiente tras una interrupción de conexión (sin almacenar datos personales sensibles).
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btnRecuperarEnvio" type="button" class="btn btn-primary" style="min-height:40px;padding:6px 14px;">Verificar y recuperar envío</button>
+      </div>
+    </div>
 
     <!-- Formulario principal de digitación -->
     <div id="vistaFormulario" class="hidden">
@@ -509,24 +531,9 @@
             <select id="selSeccion"></select>
           </div>
           <div class="field">
-            <label for="selEstacion">Estación AIP</label>
+            <label for="selEstacion">Estación</label>
             <select id="selEstacion">
               <option value="PC-01">PC-01</option>
-              <option value="PC-02">PC-02</option>
-              <option value="PC-03">PC-03</option>
-              <option value="PC-04">PC-04</option>
-              <option value="PC-05">PC-05</option>
-              <option value="PC-06">PC-06</option>
-              <option value="PC-07">PC-07</option>
-              <option value="PC-08">PC-08</option>
-              <option value="PC-09">PC-09</option>
-              <option value="PC-10">PC-10</option>
-              <option value="PC-11">PC-11</option>
-              <option value="PC-12">PC-12</option>
-              <option value="PC-13">PC-13</option>
-              <option value="PC-14">PC-14</option>
-              <option value="PC-15">PC-15</option>
-              <option value="DOCENTE-PIP">Docente / PIP</option>
             </select>
           </div>
         </div>
@@ -555,6 +562,7 @@
             <span id="pillMarcadas" class="counter-pill pill-marked">Alternativas: 0</span>
             <span id="pillBlanco" class="counter-pill pill-blank">En blanco: 0</span>
             <span id="textoProgreso" style="font-size:0.86rem;font-weight:700;color:var(--muted);">0 de 0 (0%)</span>
+            <span id="pillBorradorLocal" class="counter-pill pill-draft hidden">Respaldo temporal activo</span>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button id="btnIrPendiente" type="button" class="btn btn-outline" style="min-height:38px;padding:6px 12px;font-size:0.84rem;">Ir a primera pendiente</button>
@@ -565,7 +573,7 @@
           <div id="barraProgresoFill" class="progress-fill"></div>
         </div>
         <div class="kbd-help">
-          <span><strong>Atajos rápidos:</strong></span>
+          <span><strong>Atajos locales (0 solicitudes al marcar):</strong></span>
           <span><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd> marcar y avanzar</span>
           <span><kbd>Espacio</kbd> o <kbd>0</kbd> respuesta en blanco</span>
           <span><kbd>↑</kbd> <kbd>↓</kbd> cambiar pregunta</span>
@@ -594,12 +602,13 @@
   <!-- Modal de confirmación de envío -->
   <div id="modalConfirmarEnvio" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tituloModalConfirmar">
     <div class="modal-card">
-      <h2 id="tituloModalConfirmar">Confirmar Envío de Hoja de Respuestas</h2>
+      <h2 id="tituloModalConfirmar">Confirmar Envío Único de Hoja de Respuestas</h2>
       <p style="margin:0 0 10px;color:var(--muted);font-size:0.9rem;">
-        Verifique el estudiante y el resumen de alternativas antes de almacenar definitivamente el examen.
+        Todas las respuestas se transmitirán en una sola solicitud protegida con identificador único.
       </p>
       <div id="resumenDatosModal" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px;font-size:0.9rem;"></div>
       <div id="grillaResumenRespuestas" class="summary-grid" aria-label="Resumen de respuestas marcadas"></div>
+      <div id="estadoReintentoModal" class="retry-status hidden" role="status" aria-live="polite"></div>
       <div class="modal-actions">
         <button id="btnVolverCorregir" type="button" class="btn btn-outline">Volver y corregir</button>
         <button id="btnConfirmarGuardar" type="button" class="btn btn-success">Confirmar y guardar examen</button>
@@ -627,9 +636,18 @@
 
       var STORAGE_SESION = 'ecre_digitacion_sesion_v1';
       var STORAGE_ESTACION = 'ecre_digitacion_estacion_v1';
+      /* Respaldo temporal en sessionStorage: sin nombres, sin DNI, sin token plano y autolimpiado al confirmar */
+      var STORAGE_BORRADOR_TEMP = 'ecre_digitacion_borrador_temp_v1';
+
+      var POLITICA_REINTENTOS_DEFECTO = {
+        maxIntentos: 5,
+        basesMs: [420, 950, 1900, 3400],
+        jitterMs: [480, 750, 1200, 1800]
+      };
 
       var estado = {
         sesionToken: '',
+        huellaSesion: '',
         catalogo: null,
         etapa: '',
         nivel: '',
@@ -638,12 +656,16 @@
         areaCodigo: '',
         evaluacion: null,
         estudiantes: [],
+        cacheAulas: {},
+        enviadosEnEstacion: {},
         estudianteId: '',
         respuestas: [],
         preguntaActiva: 1,
         solicitudId: '',
+        envioIncierto: false,
         guardando: false,
         registradosEstacion: 0,
+        solicitudesPorRespuestaMarcada: 0,
         accionPendienteConfirmar: null
       };
 
@@ -654,11 +676,121 @@
         if (window.crypto && window.crypto.getRandomValues) {
           var arr = new Uint32Array(3);
           window.crypto.getRandomValues(arr);
-          rnd = Array.prototype.map.call(arr, function (n) { return n.toString(16); }).join('');
+          rnd = Array.prototype.map.call(arr, function (n) { return ('00000000' + n.toString(16)).slice(-8); }).join('');
         } else {
-          rnd = Math.random().toString(16).slice(2) + Date.now().toString(16);
+          rnd = Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2);
         }
-        return ('SOL-' + Date.now().toString(36) + '-' + rnd.slice(0, 12)).toUpperCase();
+        return ('SOL-' + Date.now().toString(36) + '-' + rnd.slice(0, 16)).toUpperCase();
+      }
+
+      function inicializarSelectoresEstacion() {
+        ['inputEstacionInicial', 'selEstacion'].forEach(function (idSel) {
+          var sel = qs(idSel);
+          if (!sel) return;
+          sel.textContent = '';
+          for (var n = 1; n <= 70; n++) {
+            var cod = 'PC-' + (n < 10 ? '0' + n : String(n));
+            var opt = document.createElement('option');
+            opt.value = cod;
+            opt.textContent = idSel === 'inputEstacionInicial' ? (cod + ' · Estación ECRE') : cod;
+            sel.appendChild(opt);
+          }
+          var optPip = document.createElement('option');
+          optPip.value = 'DOCENTE-PIP';
+          optPip.textContent = idSel === 'inputEstacionInicial' ? 'Docente / PIP (Digitación por lote)' : 'Docente / PIP';
+          sel.appendChild(optPip);
+        });
+      }
+
+      function politicaReintentos() {
+        var cfg = window.__ECRE_RETRY_CONFIG__;
+        if (cfg && typeof cfg === 'object') {
+          return {
+            maxIntentos: Number(cfg.maxIntentos) > 0 ? Number(cfg.maxIntentos) : POLITICA_REINTENTOS_DEFECTO.maxIntentos,
+            basesMs: Array.isArray(cfg.basesMs) ? cfg.basesMs : POLITICA_REINTENTOS_DEFECTO.basesMs,
+            jitterMs: Array.isArray(cfg.jitterMs) ? cfg.jitterMs : POLITICA_REINTENTOS_DEFECTO.jitterMs
+          };
+        }
+        return POLITICA_REINTENTOS_DEFECTO;
+      }
+
+      function calcularEsperaEscalonadaAleatoria(intentoFallido, sugerenciaServidorMs) {
+        var pol = politicaReintentos();
+        var idx = Math.min(Math.max(0, intentoFallido - 1), pol.basesMs.length - 1);
+        var base = Number(pol.basesMs[idx]) || 400;
+        if (Number(sugerenciaServidorMs) > base) base = Number(sugerenciaServidorMs);
+        var maxJitter = Number(pol.jitterMs[idx]);
+        if (isNaN(maxJitter)) maxJitter = 400;
+        var aleatorio = Math.floor(Math.random() * (maxJitter + 1));
+        return base + aleatorio;
+      }
+
+      function esFalloTransitorioOQuota(res, errRed) {
+        if (errRed) {
+          var msg = String(errRed.message || errRed || '').toLowerCase();
+          /* Incluye cuotas oficiales de Apps Script (30 ejecuciones simultáneas / invocaciones por minuto / red) */
+          if (msg.indexOf('metodo no disponible') !== -1 || msg.indexOf('función no disponible') !== -1) return false;
+          return true;
+        }
+        if (!res) return true;
+        if (res.ok === true) return false;
+        if (res.retryable === true) return true;
+        var cod = String(res.codigo || '').toUpperCase();
+        return cod === 'SERVIDOR_OCUPADO' || cod === 'ERROR_SERVIDOR' || cod === 'ERROR_ALMACENAMIENTO';
+      }
+
+      /* Respaldo temporal ante interrupciones de Internet: protege privacidad (cero nombres/DNI/tokens planos) */
+      function guardarBorradorTemporal() {
+        if (!estado.evaluacion || !estado.huellaSesion) return;
+        if (!tieneRespuestasSinGuardar() && !estado.envioIncierto) return;
+        try {
+          var expSesionMs = estado.catalogo && estado.catalogo.sesion && estado.catalogo.sesion.expiraEn
+            ? Date.parse(estado.catalogo.sesion.expiraEn)
+            : (Date.now() + 2 * 3600 * 1000);
+          var registroTemp = {
+            v: 1,
+            huellaSesion: estado.huellaSesion,
+            solicitudId: estado.solicitudId,
+            etapa: estado.etapa,
+            nivel: estado.nivel,
+            grado: estado.grado,
+            seccion: estado.seccion,
+            areaCodigo: estado.areaCodigo,
+            evaluacionId: estado.evaluacion.evaluacionId,
+            estudianteId: qs('selEstudiante').value || estado.estudianteId || '',
+            respuestas: estado.respuestas.slice(),
+            envioIncierto: Boolean(estado.envioIncierto),
+            expiraMs: Math.min(Date.now() + 2 * 3600 * 1000, expSesionMs || (Date.now() + 2 * 3600 * 1000))
+          };
+          sessionStorage.setItem(STORAGE_BORRADOR_TEMP, JSON.stringify(registroTemp));
+          var pillDraft = qs('pillBorradorLocal');
+          if (pillDraft) pillDraft.classList.remove('hidden');
+        } catch (_) { mostrarAlerta('El navegador no pudo conservar el borrador. Mantenga abierta esta pestaña.', 'warn'); }
+      }
+
+      function limpiarBorradorTemporal() {
+        estado.envioIncierto = false;
+        try { sessionStorage.removeItem(STORAGE_BORRADOR_TEMP); } catch (_) {}
+        var pillDraft = qs('pillBorradorLocal');
+        if (pillDraft) pillDraft.classList.add('hidden');
+        var barraRec = qs('barraRecuperacionRed');
+        if (barraRec) barraRec.classList.add('hidden');
+      }
+
+      function leerBorradorTemporalValido() {
+        try {
+          var raw = sessionStorage.getItem(STORAGE_BORRADOR_TEMP);
+          if (!raw) return null;
+          var parsed = JSON.parse(raw);
+          if (!parsed || parsed.huellaSesion !== estado.huellaSesion || Date.now() >= Number(parsed.expiraMs || 0)) {
+            sessionStorage.removeItem(STORAGE_BORRADOR_TEMP);
+            return null;
+          }
+          return parsed;
+        } catch (_) {
+          try { sessionStorage.removeItem(STORAGE_BORRADOR_TEMP); } catch (_2) {}
+          return null;
+        }
       }
 
       function leerHashParametros() {
@@ -702,14 +834,22 @@
 
       function llamarServidor(metodo, payload) {
         return new Promise(function (resolve, reject) {
+          if (window.navigator && window.navigator.onLine === false) {
+            var offlineErr = new Error('Sin conexión a Internet en este momento.');
+            offlineErr.code = 'OFFLINE';
+            reject(offlineErr);
+            return;
+          }
           if (!(window.google && window.google.script && window.google.script.run)) {
             reject(new Error('Comunicación con Apps Script no disponible.'));
             return;
           }
+          var limite = setTimeout(function(){reject(new Error("No se recibió la confirmación a tiempo."));}, 30000);
           var runner = window.google.script.run
-            .withSuccessHandler(function (res) { resolve(res); })
-            .withFailureHandler(function (err) { reject(err || new Error('Error de red al invocar el servidor.')); });
+            .withSuccessHandler(function (res) { clearTimeout(limite); resolve(res); })
+            .withFailureHandler(function (err) { clearTimeout(limite); reject(err || new Error('Error de red o saturación temporal en Apps Script.')); });
           if (typeof runner[metodo] !== 'function') {
+            clearTimeout(limite);
             reject(new Error('Función no disponible: ' + metodo));
             return;
           }
@@ -740,6 +880,14 @@
         box.classList.remove('hidden');
       }
 
+      function actualizarEstadoRedUI() {
+        var chip = qs('chipConexionRed');
+        if (!chip) return;
+        var offline = window.navigator && window.navigator.onLine === false;
+        chip.textContent = offline ? 'Sin Internet (respaldo local)' : 'En línea';
+        chip.style.background = offline ? '#b45309' : 'rgba(255, 255, 255, 0.16)';
+      }
+
       function tieneRespuestasSinGuardar() {
         for (var i = 0; i < estado.respuestas.length; i++) {
           if (estado.respuestas[i] !== null) return true;
@@ -762,15 +910,22 @@
       }
 
       function protegerCambioContexto(descripcion, continuarFn, revertirFn) {
-        if (!tieneRespuestasSinGuardar()) {
+        if (estado.guardando) {
+          if (typeof revertirFn === 'function') revertirFn();
+          return;
+        }
+        if (!tieneRespuestasSinGuardar() && !estado.envioIncierto) {
           continuarFn();
           return;
         }
         if (typeof revertirFn === 'function') revertirFn();
         var conteo = contarRespuestas();
         qs('textoModalCambio').textContent =
-          'Hay ' + conteo.completadas + ' respuesta(s) registrada(s) en la hoja actual sin guardar. Si continúa (' + descripcion + '), se descartarán las respuestas en pantalla.';
-        estado.accionPendienteConfirmar = continuarFn;
+          'Hay ' + conteo.completadas + ' respuesta(s) registrada(s) en la hoja actual sin confirmar en el servidor. Si continúa (' + descripcion + '), se descartará el respaldo temporal actual.';
+        estado.accionPendienteConfirmar = function () {
+          limpiarBorradorTemporal();
+          continuarFn();
+        };
         qs('modalCambioContexto').classList.remove('hidden');
         qs('btnCancelarCambio').focus();
       }
@@ -801,7 +956,7 @@
         });
       }
 
-      function sincronizarSelectoresCascada(etapaPreferida, conservarAulaSiPosible) {
+      async function sincronizarSelectoresCascada(etapaPreferida, conservarAulaSiPosible, prefOverrides) {
         var cat = estado.catalogo;
         if (!cat) return;
 
@@ -810,14 +965,14 @@
         }).map(function (et) {
           return { value: et.codigo, label: et.nombre + (et.subtitulo ? (' — ' + et.subtitulo) : '') };
         });
-        estado.etapa = llenarSelect(qs('selEtapa'), etapasDisp, etapaPreferida || estado.etapa);
+        estado.etapa = llenarSelect(qs('selEtapa'), etapasDisp, (prefOverrides && prefOverrides.etapa) || etapaPreferida || estado.etapa);
 
         var nivelesDisp = Object.keys(cat.niveles || {}).filter(function (nk) {
           return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: nk }).length > 0;
         }).map(function (nk) {
           return { value: nk, label: cat.niveles[nk].nombre };
         });
-        estado.nivel = llenarSelect(qs('selNivel'), nivelesDisp, estado.nivel);
+        estado.nivel = llenarSelect(qs('selNivel'), nivelesDisp, (prefOverrides && prefOverrides.nivel) || estado.nivel);
 
         var defNivel = (cat.niveles && cat.niveles[estado.nivel]) || { grados: [] };
         var gradosDisp = (defNivel.grados || []).filter(function (g) {
@@ -825,8 +980,8 @@
         }).map(function (g) {
           return { value: g.grado, label: g.etiqueta };
         });
-        var gradoPrev = estado.grado;
-        estado.grado = llenarSelect(qs('selGrado'), gradosDisp, conservarAulaSiPosible ? gradoPrev : '');
+        var gradoPrev = (prefOverrides && prefOverrides.grado) || (conservarAulaSiPosible ? estado.grado : '');
+        estado.grado = llenarSelect(qs('selGrado'), gradosDisp, gradoPrev);
 
         var objGrado = (defNivel.grados || []).find(function (g) { return g.grado === estado.grado; }) || { secciones: [] };
         var seccionesDisp = (objGrado.secciones || []).filter(function (sec) {
@@ -834,8 +989,8 @@
         }).map(function (sec) {
           return { value: sec, label: sec === 'ÚNICA' ? 'Sección Única' : ('Sección ' + sec) };
         });
-        var secPrev = estado.seccion;
-        estado.seccion = llenarSelect(qs('selSeccion'), seccionesDisp, conservarAulaSiPosible ? secPrev : '');
+        var secPrev = (prefOverrides && prefOverrides.seccion) || (conservarAulaSiPosible ? estado.seccion : '');
+        estado.seccion = llenarSelect(qs('selSeccion'), seccionesDisp, secPrev);
 
         var evalsAula = evaluacionesCoincidentes({
           etapa: estado.etapa,
@@ -851,7 +1006,7 @@
             areasDisp.push({ value: ev.areaCodigo, label: ev.areaNombre });
           }
         });
-        estado.areaCodigo = llenarSelect(qs('selArea'), areasDisp, estado.areaCodigo);
+        estado.areaCodigo = llenarSelect(qs('selArea'), areasDisp, (prefOverrides && prefOverrides.areaCodigo) || estado.areaCodigo);
 
         var evActiva = evaluacionesCoincidentes({
           etapa: estado.etapa,
@@ -862,7 +1017,7 @@
         })[0] || null;
 
         aplicarEvaluacionActiva(evActiva);
-        cargarEstudiantesAula();
+        await cargarEstudiantesAula();
       }
 
       function aplicarEvaluacionActiva(ev) {
@@ -880,24 +1035,68 @@
         estado.respuestas = new Array(ev.cantidadPreguntas).fill(null);
         estado.preguntaActiva = 1;
         estado.solicitudId = nuevoSolicitudId();
+        estado.envioIncierto = false;
         renderizarHoja();
         actualizarIndicadores();
+        poblarOpcionesEstudiantesDOM();
+      }
+
+      function poblarOpcionesEstudiantesDOM() {
+        var sel = qs('selEstudiante');
+        var valorActual = estado.estudianteId || '';
+        sel.textContent = '';
+        var optBase = document.createElement('option');
+        optBase.value = '';
+        optBase.textContent = estado.estudiantes.length > 0
+          ? ('— Seleccione estudiante (' + estado.estudiantes.length + ' en el aula) —')
+          : '— Sin estudiantes activos registrados en esta aula —';
+        sel.appendChild(optBase);
+
+        var evId = estado.evaluacion ? estado.evaluacion.evaluacionId : '';
+        estado.estudiantes.forEach(function (est, idx) {
+          var opt = document.createElement('option');
+          opt.value = est.estudianteId;
+          var claveYaEnviado = evId + '|' + est.estudianteId;
+          var marcaLocal = estado.enviadosEnEstacion[claveYaEnviado] ? ' ✓ [Registrado]' : '';
+          opt.textContent = (idx + 1) + '. ' + est.nombreCompleto + marcaLocal;
+          sel.appendChild(opt);
+        });
+        sel.disabled = estado.estudiantes.length === 0;
+        if (valorActual && estado.estudiantes.some(function (e) { return e.estudianteId === valorActual; })) {
+          sel.value = valorActual;
+        } else {
+          sel.value = '';
+          estado.estudianteId = '';
+        }
       }
 
       async function cargarEstudiantesAula() {
         var sel = qs('selEstudiante');
         estado.estudianteId = '';
+
+        if (!estado.nivel || !estado.grado || !estado.seccion) {
+          sel.textContent = '';
+          var optIncompleto = document.createElement('option');
+          optIncompleto.value = '';
+          optIncompleto.textContent = '— Seleccione nivel, grado y sección —';
+          sel.appendChild(optIncompleto);
+          sel.disabled = true;
+          return;
+        }
+
+        var claveAula = [estado.huellaSesion, estado.nivel, estado.grado, estado.seccion].join('|');
+        if (Array.isArray(estado.cacheAulas[claveAula])) {
+          estado.estudiantes = estado.cacheAulas[claveAula];
+          poblarOpcionesEstudiantesDOM();
+          return;
+        }
+
         sel.textContent = '';
         var optCarga = document.createElement('option');
         optCarga.value = '';
         optCarga.textContent = 'Cargando estudiantes del aula…';
         sel.appendChild(optCarga);
         sel.disabled = true;
-
-        if (!estado.nivel || !estado.grado || !estado.seccion) {
-          optCarga.textContent = '— Seleccione nivel, grado y sección —';
-          return;
-        }
 
         try {
           var res = await llamarServidor('ecreListarEstudiantesDigitacion', {
@@ -906,8 +1105,8 @@
             grado: estado.grado,
             seccion: estado.seccion
           });
-          sel.textContent = '';
           if (!res || !res.ok) {
+            sel.textContent = '';
             var optErr = document.createElement('option');
             optErr.value = '';
             optErr.textContent = '— No disponible —';
@@ -916,20 +1115,8 @@
             return;
           }
           estado.estudiantes = res.estudiantes || [];
-          var optBase = document.createElement('option');
-          optBase.value = '';
-          optBase.textContent = estado.estudiantes.length > 0
-            ? ('— Seleccione estudiante (' + estado.estudiantes.length + ' en el aula) —')
-            : '— Sin estudiantes activos registrados en esta aula —';
-          sel.appendChild(optBase);
-
-          estado.estudiantes.forEach(function (est, idx) {
-            var opt = document.createElement('option');
-            opt.value = est.estudianteId;
-            opt.textContent = (idx + 1) + '. ' + est.nombreCompleto;
-            sel.appendChild(opt);
-          });
-          sel.disabled = estado.estudiantes.length === 0;
+          estado.cacheAulas[claveAula] = estado.estudiantes;
+          poblarOpcionesEstudiantesDOM();
         } catch (err) {
           sel.textContent = '';
           var optFallo = document.createElement('option');
@@ -1069,13 +1256,19 @@
         qs('indicadorPreguntaActiva').textContent = 'Pregunta activa: N.° ' + destino + ' de ' + total;
       }
 
+      /* Digitación 100 % local en navegador: cero llamadas al servidor por alternativa marcada */
       function marcarRespuesta(numPregunta, valor, avanzarAutomatico) {
         if (!estado.evaluacion || estado.guardando) return;
+        if (estado.envioIncierto) {
+          mostrarAlerta('Existe un envío pendiente de verificación por corte de red. Use «Verificar y recuperar envío» antes de modificar las respuestas.', 'warn');
+          return;
+        }
         mostrarExito('');
         mostrarAlerta('');
         estado.respuestas[numPregunta - 1] = valor;
         actualizarFilaDOM(numPregunta);
         actualizarIndicadores();
+        guardarBorradorTemporal();
 
         if (avanzarAutomatico && numPregunta < estado.evaluacion.cantidadPreguntas) {
           activarPregunta(numPregunta + 1, true);
@@ -1115,6 +1308,7 @@
       }
 
       function abrirModalConfirmacion() {
+        if (estado.guardando) return;
         mostrarAlerta('');
         if (!estado.evaluacion) {
           mostrarAlerta('Seleccione una evaluación habilitada.', 'err');
@@ -1126,6 +1320,16 @@
           qs('selEstudiante').focus();
           return;
         }
+        /* Prevención local inmediata de doble envío ya confirmado en esta estación */
+        var claveDupLocal = estado.evaluacion.evaluacionId + '|' + estId;
+        if (estado.enviadosEnEstacion[claveDupLocal]) {
+          mostrarAlerta(
+            'Este estudiante ya fue registrado y confirmado desde este equipo (' + estado.enviadosEnEstacion[claveDupLocal] + '). Seleccione el siguiente estudiante.',
+            'err'
+          );
+          return;
+        }
+
         var c = contarRespuestas();
         if (c.pendientes > 0) {
           var prim = irAPrimeraPendiente();
@@ -1162,6 +1366,8 @@
           grilla.appendChild(cell);
         });
 
+        qs('estadoReintentoModal').classList.add('hidden');
+        qs('estadoReintentoModal').textContent = '';
         qs('modalConfirmarEnvio').classList.remove('hidden');
         qs('btnConfirmarGuardar').focus();
       }
@@ -1170,14 +1376,63 @@
         return new Promise(function (r) { setTimeout(r, ms); });
       }
 
-      async function confirmarYGuardarExamen() {
+      function esConfirmacionEfectivaValida(res, payloadEsperado) {
+        return Boolean(
+          res &&
+          res.ok === true &&
+          typeof res.registroId === 'string' &&
+          res.registroId.trim().length > 0 &&
+          typeof res.fechaHoraServidor === 'string' &&
+          res.fechaHoraServidor.trim().length > 0 &&
+          res.solicitudId === payloadEsperado.solicitudId &&
+          res.evaluacionId === payloadEsperado.evaluacionId &&
+          res.estudianteId === payloadEsperado.estudianteId
+        );
+      }
+
+      function finalizarAlmacenamientoConfirmado(res, estId) {
+        var estObj = estado.estudiantes.find(function (x) { return x.estudianteId === estId; });
+        var nombreGuardado = estObj ? estObj.nombreCompleto : estId;
+        var claveConfirmada = estado.evaluacion.evaluacionId + '|' + estId;
+        estado.enviadosEnEstacion[claveConfirmada] = res.registroId;
+
+        estado.registradosEstacion++;
+        qs('chipContadorEstacion').textContent = 'Registrados hoy: ' + estado.registradosEstacion;
+
+        /* Limpieza inmediata del respaldo temporal y de la hoja tras confirmación efectiva */
+        limpiarBorradorTemporal();
+        estado.estudianteId = '';
+        poblarOpcionesEstudiantesDOM();
+        qs('selEstudiante').value = '';
+        estado.respuestas = new Array(estado.evaluacion.cantidadPreguntas).fill(null);
+        estado.solicitudId = nuevoSolicitudId();
+        estado.preguntaActiva = 1;
+        renderizarHoja();
+        actualizarIndicadores();
+
+        mostrarAlerta('');
+        var sufijoRec = res.idempotentReplay ? ' (confirmación recuperada sin duplicar registro)' : '';
+        mostrarExito(
+          'Examen almacenado correctamente para ' + nombreGuardado +
+          ' · Registro: ' + res.registroId + sufijoRec +
+          ' · Servidor: ' + res.fechaHoraServidor +
+          '. Formulario listo para el siguiente estudiante de la misma aula.'
+        );
+        qs('selEstudiante').focus();
+      }
+
+      async function ejecutarTransmisionSegura(esRecuperacionManual) {
         if (estado.guardando || !estado.evaluacion) return;
-        var estId = qs('selEstudiante').value;
+        var estId = qs('selEstudiante').value || estado.estudianteId;
         if (!estId) return;
 
+        /* Bloqueo síncrono contra doble envío */
         estado.guardando = true;
         qs('btnConfirmarGuardar').disabled = true;
         qs('btnVolverCorregir').disabled = true;
+        qs('btnRevisarEnviar').disabled = true;
+        qs('btnRevisarSuperior').disabled = true;
+        if (qs('btnRecuperarEnvio')) qs('btnRecuperarEnvio').disabled = true;
         qs('btnConfirmarGuardar').textContent = 'Almacenando en servidor…';
 
         var payload = {
@@ -1194,63 +1449,152 @@
           respuestas: estado.respuestas.slice()
         };
 
+        /* Resguardar antes de transmitir por si ocurre corte abrupto de red o cierre de conexión */
+        var verificarPrimeroEnServidor = Boolean(estado.envioIncierto || esRecuperacionManual);
+        estado.envioIncierto = true;
+        guardarBorradorTemporal();
+
+        var pol = politicaReintentos();
         var ultimoResultado = null;
         var ultimoErrorRed = null;
+        var huboIncertidumbreTransporte = verificarPrimeroEnServidor;
+        var boxRetry = qs('estadoReintentoModal');
 
-        /* Reintento seguro ante contención temporal o corte breve con el mismo solicitudId */
-        for (var intento = 1; intento <= 2; intento++) {
+        for (var intento = 1; intento <= pol.maxIntentos; intento++) {
           try {
+            /* Si hubo respuesta perdida previa, consultar primero sin tomar LockService */
+            if (huboIncertidumbreTransporte) {
+              try {
+                var verif = await llamarServidor('ecreVerificarSolicitudDigitacion', payload);
+                if (verif && verif.ok && verif.encontrado && esConfirmacionEfectivaValida(verif, payload)) {
+                  ultimoResultado = verif;
+                  ultimoErrorRed = null;
+                  break;
+                }
+                if (verif && verif.ok === false && !esFalloTransitorioOQuota(verif, null)) {
+                  ultimoResultado = verif;
+                  ultimoErrorRed = null;
+                  huboIncertidumbreTransporte = false;
+                  break;
+                }
+              } catch (_) {
+                /* Si el endpoint de verificación no está accesible aún, continuar con reintento idempotente */
+              }
+            }
+
             ultimoResultado = await llamarServidor('ecreGuardarRespuestasDigitacion', payload);
             ultimoErrorRed = null;
-            if (ultimoResultado && (ultimoResultado.ok || !ultimoResultado.retryable)) {
+
+            if (ultimoResultado && ultimoResultado.codigo === 'ERROR_ALMACENAMIENTO') huboIncertidumbreTransporte = true;
+            if (esConfirmacionEfectivaValida(ultimoResultado, payload)) {
+              huboIncertidumbreTransporte = false;
+              break;
+            }
+            if (ultimoResultado && ultimoResultado.ok === true) { huboIncertidumbreTransporte = true; ultimoResultado = null; }
+            if (!esFalloTransitorioOQuota(ultimoResultado, null)) {
+              /* Rechazo definitivo de negocio (sesión cerrada, duplicado, validación): no quedó envío incierto */
+              huboIncertidumbreTransporte = false;
               break;
             }
           } catch (err) {
             ultimoErrorRed = err;
             ultimoResultado = null;
+            /* Un error de transporte después de invocar implica que el servidor pudo haber escrito la fila */
+            if (!err || err.code !== 'OFFLINE') {
+              huboIncertidumbreTransporte = true;
+            }
           }
-          if (intento < 2) await esperarMs(350);
+
+          if (intento < pol.maxIntentos) {
+            var esperaMs = calcularEsperaEscalonadaAleatoria(
+              intento,
+              ultimoResultado && ultimoResultado.sugerirEsperaMs
+            );
+            if (boxRetry) {
+              boxRetry.classList.remove('hidden');
+              boxRetry.textContent =
+                'Alta concurrencia o interrupción momentánea. Reintentando de forma segura con código idempotente (intento ' +
+                (intento + 1) + ' de ' + pol.maxIntentos + ')…';
+            }
+            await esperarMs(esperaMs);
+          }
         }
 
         estado.guardando = false;
         qs('btnConfirmarGuardar').disabled = false;
         qs('btnVolverCorregir').disabled = false;
+        qs('btnRevisarEnviar').disabled = false;
+        qs('btnRevisarSuperior').disabled = false;
+        if (qs('btnRecuperarEnvio')) qs('btnRecuperarEnvio').disabled = false;
         qs('btnConfirmarGuardar').textContent = 'Confirmar y guardar examen';
+        if (boxRetry) boxRetry.classList.add('hidden');
         qs('modalConfirmarEnvio').classList.add('hidden');
 
-        /* Regla crítica: nunca mostrar éxito si el almacenamiento efectivo no fue confirmado */
-        if (!ultimoResultado || ultimoResultado.ok !== true || !ultimoResultado.registroId) {
+        /* Regla crítica: cero confirmaciones falsas de almacenamiento */
+        if (!esConfirmacionEfectivaValida(ultimoResultado, payload)) {
+          estado.envioIncierto = huboIncertidumbreTransporte;
+          guardarBorradorTemporal();
+
+          if (huboIncertidumbreTransporte || ultimoErrorRed) {
+            qs('barraRecuperacionRed').classList.remove('hidden');
+            qs('textoRecuperacionRed').textContent =
+              'Las respuestas permanecen resguardadas localmente en esta pestaña. En cuanto se restablezca la conexión o baje la saturación, pulse «Verificar y recuperar envío» (no se duplicará el examen).';
+          }
+
           var msg = ultimoResultado && ultimoResultado.mensaje
             ? ultimoResultado.mensaje
-            : (ultimoErrorRed && ultimoErrorRed.message ? ultimoErrorRed.message : 'Error al almacenar respuestas. Sus datos siguen intactos en pantalla; puede reintentar.');
+            : (ultimoErrorRed && ultimoErrorRed.message
+              ? ('Interrupción de red o saturación temporal: ' + ultimoErrorRed.message + ' Sus respuestas siguen protegidas en pantalla.')
+              : 'No se pudo confirmar el almacenamiento efectivo en el servidor. Sus respuestas siguen protegidas en pantalla.');
           mostrarExito('');
           mostrarAlerta(msg, 'err');
           return;
         }
 
-        var estObj = estado.estudiantes.find(function (x) { return x.estudianteId === estId; });
-        var nombreGuardado = estObj ? estObj.nombreCompleto : estId;
+        finalizarAlmacenamientoConfirmado(ultimoResultado, estId);
+      }
 
-        estado.registradosEstacion++;
-        qs('chipContadorEstacion').textContent = 'Registrados hoy: ' + estado.registradosEstacion;
+      async function confirmarYGuardarExamen() {
+        await ejecutarTransmisionSegura(false);
+      }
 
-        /* Conservar etapa, nivel, área, grado y sección; limpiar solo estudiante y respuestas */
-        qs('selEstudiante').value = '';
-        estado.estudianteId = '';
-        estado.respuestas = new Array(estado.evaluacion.cantidadPreguntas).fill(null);
-        estado.solicitudId = nuevoSolicitudId();
-        estado.preguntaActiva = 1;
+      async function restaurarBorradorSiCorresponde() {
+        var borrador = leerBorradorTemporalValido();
+        if (!borrador) return;
+
+        await sincronizarSelectoresCascada(borrador.etapa, true, {
+          etapa: borrador.etapa,
+          nivel: borrador.nivel,
+          grado: borrador.grado,
+          seccion: borrador.seccion,
+          areaCodigo: borrador.areaCodigo
+        });
+
+        if (!estado.evaluacion || estado.evaluacion.evaluacionId !== borrador.evaluacionId) {
+          limpiarBorradorTemporal();
+          return;
+        }
+        if (!Array.isArray(borrador.respuestas) || borrador.respuestas.length !== estado.evaluacion.cantidadPreguntas) {
+          limpiarBorradorTemporal();
+          return;
+        }
+
+        estado.solicitudId = borrador.solicitudId;
+        estado.respuestas = borrador.respuestas.slice();
+        estado.envioIncierto = Boolean(borrador.envioIncierto);
+        if (borrador.estudianteId && estado.estudiantes.some(function (e) { return e.estudianteId === borrador.estudianteId; })) {
+          estado.estudianteId = borrador.estudianteId;
+          qs('selEstudiante').value = borrador.estudianteId;
+        }
         renderizarHoja();
         actualizarIndicadores();
+        qs('pillBorradorLocal').classList.remove('hidden');
 
-        mostrarAlerta('');
-        mostrarExito(
-          'Examen almacenado correctamente para ' + nombreGuardado +
-          ' · Registro: ' + ultimoResultado.registroId +
-          ' · Servidor: ' + ultimoResultado.fechaHoraServidor +
-          '. Formulario listo para el siguiente estudiante de la misma aula.'
-        );
-        qs('selEstudiante').focus();
+        if (estado.envioIncierto) {
+          qs('barraRecuperacionRed').classList.remove('hidden');
+          qs('textoRecuperacionRed').textContent =
+            'Se restauró un envío pendiente cuya respuesta de red se perdió previamente. Pulse «Verificar y recuperar envío» para confirmar si ya quedó grabado o reenviarlo sin duplicados.';
+        }
       }
 
       async function iniciarSesionConToken(token, estacionElegida, etapaPreferida) {
@@ -1268,7 +1612,9 @@
           }
 
           estado.sesionToken = token;
+          estado.huellaSesion = res.sesion.sesionId;
           estado.catalogo = res;
+          estado.cacheAulas = {};
           sessionStorage.setItem(STORAGE_SESION, token);
           if (estacionElegida) {
             sessionStorage.setItem(STORAGE_ESTACION, estacionElegida);
@@ -1278,6 +1624,8 @@
           qs('lblInstitucion').textContent = (res.institucion && res.institucion.nombre) || 'I.E. N.° 22375 — Santa Rosa';
           qs('lblSubtituloSesion').textContent =
             (res.sesion.descripcionAula || 'Aula de Innovación') + ' · Sesión ' + res.sesion.sesionId + ' (vigente hasta ' + res.sesion.expiraEn + ')';
+          qs('chipConexionRed').classList.remove('hidden');
+          actualizarEstadoRedUI();
           qs('chipAnio').textContent = 'Año ' + res.sesion.anioLectivo;
           qs('chipAnio').classList.remove('hidden');
           qs('chipContadorEstacion').classList.remove('hidden');
@@ -1286,7 +1634,8 @@
           qs('vistaIngresoSesion').classList.add('hidden');
           qs('vistaFormulario').classList.remove('hidden');
 
-          sincronizarSelectoresCascada(etapaPreferida || '', false);
+          await sincronizarSelectoresCascada(etapaPreferida || '', false, null);
+          await restaurarBorradorSiCorresponde();
         } catch (err) {
           mostrarAlerta(err.message || 'Error al validar sesión en el servidor.', 'err');
         } finally {
@@ -1295,6 +1644,8 @@
       }
 
       /* Eventos de interfaz */
+      inicializarSelectoresEstacion();
+
       qs('formIngresoSesion').addEventListener('submit', function (ev) {
         ev.preventDefault();
         var codigo = String(qs('inputCodigoSesion').value || '').trim();
@@ -1313,7 +1664,7 @@
         var ant = estado.etapa;
         protegerCambioContexto(
           'cambiar de etapa',
-          function () { estado.etapa = nuevo; sincronizarSelectoresCascada(nuevo, true); },
+          function () { estado.etapa = nuevo; sincronizarSelectoresCascada(nuevo, true, null); },
           function () { qs('selEtapa').value = ant; }
         );
       });
@@ -1323,7 +1674,7 @@
         var ant = estado.nivel;
         protegerCambioContexto(
           'cambiar de nivel',
-          function () { estado.nivel = nuevo; sincronizarSelectoresCascada(estado.etapa, false); },
+          function () { estado.nivel = nuevo; sincronizarSelectoresCascada(estado.etapa, false, null); },
           function () { qs('selNivel').value = ant; }
         );
       });
@@ -1333,7 +1684,7 @@
         var ant = estado.grado;
         protegerCambioContexto(
           'cambiar de grado',
-          function () { estado.grado = nuevo; sincronizarSelectoresCascada(estado.etapa, true); },
+          function () { estado.grado = nuevo; sincronizarSelectoresCascada(estado.etapa, true, null); },
           function () { qs('selGrado').value = ant; }
         );
       });
@@ -1343,7 +1694,7 @@
         var ant = estado.seccion;
         protegerCambioContexto(
           'cambiar de sección',
-          function () { estado.seccion = nuevo; sincronizarSelectoresCascada(estado.etapa, true); },
+          function () { estado.seccion = nuevo; sincronizarSelectoresCascada(estado.etapa, true, null); },
           function () { qs('selSeccion').value = ant; }
         );
       });
@@ -1373,9 +1724,19 @@
       });
 
       qs('selEstudiante').addEventListener('change', function () {
+        if (estado.guardando) {
+          qs('selEstudiante').value = estado.estudianteId;
+          return;
+        }
+        if (estado.envioIncierto) {
+          qs('selEstudiante').value = estado.estudianteId;
+          mostrarAlerta('Primero resuelva el envío pendiente de recuperación antes de cambiar de estudiante.', 'warn');
+          return;
+        }
         estado.estudianteId = qs('selEstudiante').value;
         mostrarExito('');
         mostrarAlerta('');
+        guardarBorradorTemporal();
         if (estado.estudianteId && estado.evaluacion) {
           activarPregunta(1, false);
           qs('contenedorPreguntas').focus();
@@ -1384,11 +1745,15 @@
 
       qs('btnCambiarSesion').addEventListener('click', function () {
         protegerCambioContexto('cerrar o cambiar la sesión en este equipo', function () {
+          limpiarBorradorTemporal();
           estado.sesionToken = '';
+          estado.huellaSesion = '';
           estado.catalogo = null;
+          estado.cacheAulas = {};
           estado.respuestas = [];
           sessionStorage.removeItem(STORAGE_SESION);
           qs('vistaFormulario').classList.add('hidden');
+          qs('chipConexionRed').classList.add('hidden');
           qs('chipAnio').classList.add('hidden');
           qs('chipContadorEstacion').classList.add('hidden');
           qs('btnCambiarSesion').classList.add('hidden');
@@ -1400,6 +1765,7 @@
       qs('btnLimpiarHoja').addEventListener('click', function () {
         protegerCambioContexto('limpiar todas las respuestas marcadas', function () {
           if (!estado.evaluacion) return;
+          limpiarBorradorTemporal();
           estado.respuestas = new Array(estado.evaluacion.cantidadPreguntas).fill(null);
           estado.solicitudId = nuevoSolicitudId();
           estado.preguntaActiva = 1;
@@ -1414,10 +1780,15 @@
         if (!p) mostrarExito('Todas las preguntas de esta hoja ya cuentan con respuesta o marca en blanco.');
       });
 
+      qs('btnRecuperarEnvio').addEventListener('click', function () {
+        ejecutarTransmisionSegura(true);
+      });
+
       qs('btnRevisarSuperior').addEventListener('click', abrirModalConfirmacion);
       qs('btnRevisarEnviar').addEventListener('click', abrirModalConfirmacion);
 
       qs('btnVolverCorregir').addEventListener('click', function () {
+        if (estado.guardando) return;
         qs('modalConfirmarEnvio').classList.add('hidden');
         qs('contenedorPreguntas').focus();
       });
@@ -1436,6 +1807,19 @@
         if (typeof fn === 'function') fn();
       });
 
+      /* Recuperación automática al restablecerse la conectividad de red */
+      window.addEventListener('online', function () {
+        actualizarEstadoRedUI();
+        if (estado.envioIncierto && !estado.guardando && estado.sesionToken) {
+          ejecutarTransmisionSegura(true);
+        }
+      });
+
+      window.addEventListener('offline', function () {
+        actualizarEstadoRedUI();
+        guardarBorradorTemporal();
+      });
+
       /* Digitación rápida por teclado */
       document.addEventListener('keydown', function (ev) {
         if (qs('vistaFormulario').classList.contains('hidden')) return;
@@ -1447,6 +1831,7 @@
           if (ev.key === 'Escape' && !estado.guardando) qs('btnVolverCorregir').click();
           return;
         }
+        if (estado.guardando) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
 
         var tag = ev.target && ev.target.tagName ? ev.target.tagName.toUpperCase() : '';
@@ -1496,7 +1881,8 @@
       });
 
       window.addEventListener('beforeunload', function (ev) {
-        if (tieneRespuestasSinGuardar()) {
+        if (tieneRespuestasSinGuardar() || estado.envioIncierto) {
+          guardarBorradorTemporal();
           ev.preventDefault();
           ev.returnValue = '';
         }

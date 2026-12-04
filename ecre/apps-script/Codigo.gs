@@ -1,8 +1,9 @@
-/* ECRE 1.0 — Backend independiente Google Apps Script · I.E. N.° 22375 Santa Rosa */
+/* ECRE 1.0 — Backend independiente Google Apps Script · I.E. N.° 22375 Santa Rosa
+ * Envíos completos e idempotentes; la capacidad real depende del despliegue. */
 'use strict';
 
 var ECRE_ESQUEMA_ = {
-  VERSION: '1.0.0',
+  VERSION: '1.1.0',
   LIBRO_SUGERIDO: 'ECRE_IE22375',
   HOJAS: {
     CONFIGURACION: [
@@ -89,12 +90,18 @@ function ecreConfigPorDefecto_(anio) {
 }
 
 function crearMotorEcre_(customEnv) {
+  /* Timeout acotado en LockService (4.5 s) para no retener los 30 slots simultáneos de Apps Script */
+  var LOCK_WAIT_GUARDADO_MS = customEnv && Number(customEnv.lockWaitMs) > 0 ? Number(customEnv.lockWaitMs) : 4500;
+  var LOCK_WAIT_ADMIN_MS = 10000;
+  var CACHE_KEY_CATALOGO = 'ecre_v1_catalogo';
+
   function env_() {
     if (customEnv) return customEnv;
     return {
       SpreadsheetApp: SpreadsheetApp,
       LockService: LockService,
       PropertiesService: PropertiesService,
+      CacheService: typeof CacheService !== 'undefined' ? CacheService : null,
       HtmlService: HtmlService,
       Session: Session,
       Utilities: Utilities,
@@ -159,6 +166,61 @@ function crearMotorEcre_(customEnv) {
     return env_().PropertiesService.getScriptProperties();
   }
 
+  /* Caché rápida de servidor (CacheService) para minimizar lecturas repetidas a Google Sheets */
+  function scriptCache_() {
+    try {
+      var cs = env_().CacheService;
+      return cs && typeof cs.getScriptCache === 'function' ? cs.getScriptCache() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function cacheGetJson_(clave) {
+    var c = scriptCache_();
+    if (!c) return null;
+    try {
+      var raw = c.get(clave);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function cachePutJson_(clave, valor, ttlSeg) {
+    var c = scriptCache_();
+    if (!c) return;
+    try {
+      var str = JSON.stringify(valor);
+      if (str.length < 95000) c.put(clave, str, ttlSeg || 120);
+    } catch (_) {}
+  }
+
+  function cacheRemove_(claves) {
+    var c = scriptCache_();
+    if (!c) return;
+    try {
+      if (Array.isArray(claves)) {
+        if (typeof c.removeAll === 'function') c.removeAll(claves);
+        else claves.forEach(function (k) { c.remove(k); });
+      } else if (claves) {
+        c.remove(String(claves));
+      }
+    } catch (_) {}
+  }
+
+  function claveCacheSolicitud_(solicitudId) {
+    return 'ecre_sol_' + sha256Hex_(solicitudId).slice(0, 32);
+  }
+
+  function claveCacheDuplicado_(evaluacionId, estudianteId) {
+    return 'ecre_dup_' + sha256Hex_(evaluacionId + '|' + estudianteId).slice(0, 32);
+  }
+
+  function claveCacheAula_(anio, nivel, grado, seccion) {
+    return 'ecre_aula_' + [anio, nivel, grado, seccion].join('_');
+  }
+
   function abrirLibro_() {
     var e = env_();
     var p = props_();
@@ -193,7 +255,8 @@ function crearMotorEcre_(customEnv) {
 
   function auditar_(ss, datos) {
     try {
-      var sh = ss.getSheetByName('AUDITORIA');
+      var libro = ss || abrirLibro_();
+      var sh = libro.getSheetByName('AUDITORIA');
       if (!sh) return;
       sh.appendRow([
         uuidCorto_('EVT'),
@@ -275,6 +338,7 @@ function crearMotorEcre_(customEnv) {
       }
     }
 
+    cacheRemove_(CACHE_KEY_CATALOGO);
     if (typeof env_().SpreadsheetApp.flush === 'function') env_().SpreadsheetApp.flush();
     auditar_(ss, {
       tipo: 'ESQUEMA_INICIALIZADO',
@@ -322,6 +386,81 @@ function crearMotorEcre_(customEnv) {
     try { return raw ? JSON.parse(String(raw)) : fallback; } catch (_) { return fallback; }
   }
 
+  /* Catálogo cacheado (CONFIGURACION + EVALUACIONES) para evitar lecturas por envío */
+  function obtenerCatalogoOptimizado_(ssOpt, forzarRefresco) {
+    if (!forzarRefresco) {
+      var enCache = cacheGetJson_(CACHE_KEY_CATALOGO);
+      if (enCache && enCache.cfg && Array.isArray(enCache.evaluaciones)) return enCache;
+    }
+    var ss = ssOpt || abrirLibro_();
+    exigirEsquemaListo_(ss);
+    var cfg = leerMapaConfig_(ss);
+    var tablaEval = leerTabla_(ss.getSheetByName('EVALUACIONES'));
+    var evaluaciones = tablaEval.rows.map(function (ev) {
+      return {
+        EVALUACION_ID: String(ev.EVALUACION_ID || '').trim(),
+        ANIO_LECTIVO: String(ev.ANIO_LECTIVO || '').trim(),
+        ETAPA: claveNorm_(ev.ETAPA),
+        NIVEL: claveNorm_(ev.NIVEL),
+        GRADO: String(ev.GRADO || '').trim(),
+        SECCIONES_HABILITADAS: String(ev.SECCIONES_HABILITADAS || '*'),
+        AREA_CODIGO: claveNorm_(ev.AREA_CODIGO),
+        AREA_NOMBRE: textoLimpio_(ev.AREA_NOMBRE, 80),
+        CANTIDAD_PREGUNTAS: parseInt(ev.CANTIDAD_PREGUNTAS, 10) || 0,
+        ALTERNATIVAS: String(ev.ALTERNATIVAS || 'A,B,C,D'),
+        PERMITE_BLANCO: claveNorm_(ev.PERMITE_BLANCO || 'SI'),
+        ESTADO: claveNorm_(ev.ESTADO)
+      };
+    });
+    var paquete = { cfg: cfg, evaluaciones: evaluaciones };
+    cachePutJson_(CACHE_KEY_CATALOGO, paquete, 180);
+    return paquete;
+  }
+
+  /* Padrón cacheado por aula autorizada para atender ráfagas de 35-70 alumnos sin releer PADRON */
+  function obtenerEstudiantesAulaOptimizados_(ssOpt, anio, nivel, grado, seccion, forzarRefresco) {
+    var claveAula = claveCacheAula_(anio, nivel, grado, seccion);
+    if (!forzarRefresco) {
+      var cacheAula = cacheGetJson_(claveAula);
+      if (Array.isArray(cacheAula)) return cacheAula;
+    }
+    var ss = ssOpt || abrirLibro_();
+    exigirEsquemaListo_(ss);
+    var shPad = ss.getSheetByName('PADRON');
+    var lastRow = shPad.getLastRow();
+    var estudiantes = [];
+    if (lastRow >= 2) {
+      var vals = shPad.getRange(2, 1, lastRow - 1, 10).getValues();
+      for (var i = 0; i < vals.length; i++) {
+        var st = vals[i];
+        var estEstado = claveNorm_(st[8] || 'ACTIVO');
+        if (estEstado !== 'ACTIVO' && estEstado !== 'MATRICULADO') continue;
+        if (String(st[9]).trim() !== String(anio).trim()) continue;
+        if (claveNorm_(st[4]) !== nivel) continue;
+        if (String(st[5]).trim() !== grado) continue;
+        if (seccionNorm_(st[6]) !== seccion) continue;
+
+        var idEst = textoLimpio_(st[0], 80);
+        var apellidos = textoLimpio_(st[2], 120);
+        var nombres = textoLimpio_(st[3], 120);
+        if (!idEst || (!apellidos && !nombres)) continue;
+        estudiantes.push({
+          estudianteId: idEst,
+          apellidos: apellidos,
+          nombres: nombres,
+          nombreCompleto: apellidos && nombres ? (apellidos + ', ' + nombres) : (apellidos || nombres),
+          orden: Number(st[7]) > 0 ? Number(st[7]) : 9999
+        });
+      }
+    }
+    estudiantes.sort(function (a, b) {
+      if (a.orden !== b.orden) return a.orden - b.orden;
+      return a.nombreCompleto.localeCompare(b.nombreCompleto, 'es');
+    });
+    cachePutJson_(claveAula, estudiantes, 180);
+    return estudiantes;
+  }
+
   /* Seguridad administrativa: separación estricta respecto de Digitación. */
   function secretoAdmin_() {
     var p = props_();
@@ -360,7 +499,6 @@ function crearMotorEcre_(customEnv) {
         }
       }
     }
-    /* Si el propietario ejecuta autenticado con su cuenta Google autorizada en ECRE_ADMIN_EMAILS */
     try {
       var s = env_().Session;
       var activo = s && s.getActiveUser ? textoLimpio_(s.getActiveUser().getEmail(), 120).toLowerCase() : '';
@@ -438,41 +576,46 @@ function crearMotorEcre_(customEnv) {
     return texto.split(',').map(claveNorm_).filter(Boolean);
   }
 
-  function validarSesionInterna_(ss, sesionToken) {
+  function validarSesionOptimizada_(ssOpt, sesionToken, auditarRechazo) {
     var limpio = textoLimpio_(sesionToken, 160);
     if (!limpio) {
       return { ok: false, codigo: 'SESION_REQUERIDA', mensaje: 'Ingrese el código de autorización temporal de digitación.' };
     }
     var tokenHash = sha256Hex_(limpio);
-    var shSes = ss.getSheetByName('SESIONES');
-    var tabla = leerTabla_(shSes);
-    var encontrada = null;
-    for (var i = 0; i < tabla.rows.length; i++) {
-      if (String(tabla.rows[i].TOKEN_HASH || '') === tokenHash) {
-        encontrada = tabla.rows[i];
-        break;
-      }
-    }
+    var encontrada = buscarEntidad_(ssOpt || abrirLibro_(), 'SESIONES', 'TOKEN_HASH', tokenHash);
     if (!encontrada) {
-      auditar_(ss, { tipo: 'SESION_INVALIDA', actor: 'DIGITACION', resultado: 'RECHAZADO', codigo: 'SESION_INVALIDA', detalle: 'Token desconocido' });
+      if (auditarRechazo) auditar_(ssOpt, { tipo: 'SESION_INVALIDA', actor: 'DIGITACION', resultado: 'RECHAZADO', codigo: 'SESION_INVALIDA', detalle: 'Token desconocido' });
       return { ok: false, codigo: 'SESION_INVALIDA', mensaje: 'El código de sesión ingresado no es válido.' };
     }
-    var estado = claveNorm_(encontrada.ESTADO);
+
+    /* Verificar lápida inmediata de sesión cerrada en caché */
+    var cerradaMarca = cacheGetJson_('ecre_ses_cerrada_' + encontrada.SESION_ID);
+    var estado = cerradaMarca ? 'CERRADA' : claveNorm_(encontrada.ESTADO);
     if (estado !== 'ABIERTA') {
-      auditar_(ss, {
-        tipo: 'SESION_NO_ABIERTA', actor: 'DIGITACION', sesionId: encontrada.SESION_ID,
-        resultado: 'RECHAZADO', codigo: 'SESION_CERRADA', detalle: 'Estado=' + estado
-      });
+      if (auditarRechazo) {
+        auditar_(ssOpt, {
+          tipo: 'SESION_NO_ABIERTA', actor: 'DIGITACION', sesionId: encontrada.SESION_ID,
+          resultado: 'RECHAZADO', codigo: 'SESION_CERRADA', detalle: 'Estado=' + estado
+        });
+      }
       return { ok: false, codigo: 'SESION_CERRADA', mensaje: 'La sesión de digitación se encuentra cerrada.' };
     }
+
     var expMs = Date.parse(String(encontrada.EXPIRA_EN || ''));
     if (!expMs || ahora_().getTime() >= expMs) {
-      var colEstado = tabla.headers.indexOf('ESTADO') + 1;
-      if (colEstado > 0) shSes.getRange(encontrada._rowNumber, colEstado).setValue('EXPIRADA');
-      auditar_(ss, {
-        tipo: 'SESION_EXPIRADA', actor: 'DIGITACION', sesionId: encontrada.SESION_ID,
-        resultado: 'RECHAZADO', codigo: 'SESION_EXPIRADA', detalle: 'Expiró=' + encontrada.EXPIRA_EN
-      });
+      try {
+        var ss = ssOpt || abrirLibro_();
+        var shSes = ss.getSheetByName('SESIONES');
+        var tabla = leerTabla_(shSes);
+        var colEstado = tabla.headers.indexOf('ESTADO') + 1;
+        if (colEstado > 0 && encontrada._rowNumber) shSes.getRange(encontrada._rowNumber, colEstado).setValue('EXPIRADA');
+      } catch (_) {}
+      if (auditarRechazo) {
+        auditar_(ssOpt, {
+          tipo: 'SESION_EXPIRADA', actor: 'DIGITACION', sesionId: encontrada.SESION_ID,
+          resultado: 'RECHAZADO', codigo: 'SESION_EXPIRADA', detalle: 'Expiró=' + encontrada.EXPIRA_EN
+        });
+      }
       return { ok: false, codigo: 'SESION_EXPIRADA', mensaje: 'La sesión temporal de digitación ha expirado. Solicite una nueva autorización al docente PIP.' };
     }
 
@@ -503,14 +646,13 @@ function crearMotorEcre_(customEnv) {
   }
 
   function validarSesionDigitacion_(payload) {
-    var ss = abrirLibro_();
-    exigirEsquemaListo_(ss);
     var token = payload && typeof payload === 'object' ? payload.sesionToken : '';
-    var ver = validarSesionInterna_(ss, token);
+    var ver = validarSesionOptimizada_(null, token, true);
     if (!ver.ok) return ver;
 
     var ses = ver.sesion;
-    var cfg = leerMapaConfig_(ss);
+    var paqueteCat = obtenerCatalogoOptimizado_(null, true);
+    var cfg = paqueteCat.cfg;
     var etapasCfg = parseJsonSeguro_(cfg.ETAPAS_HABILITADAS, []).filter(function (e) {
       return e && e.activa !== false && permiteEnLista_(ses.etapas, claveNorm_(e.codigo));
     });
@@ -534,10 +676,9 @@ function crearMotorEcre_(customEnv) {
     });
 
     var areasCfg = parseJsonSeguro_(cfg.AREAS_CATALOGO, []);
-    var tablaEval = leerTabla_(ss.getSheetByName('EVALUACIONES'));
     var evaluaciones = [];
-    for (var i = 0; i < tablaEval.rows.length; i++) {
-      var ev = tablaEval.rows[i];
+    for (var i = 0; i < paqueteCat.evaluaciones.length; i++) {
+      var ev = paqueteCat.evaluaciones[i];
       if (!evaluacionPermitidaEnSesion_(ev, ses)) continue;
       var seccionesEv = listaAlcance_(ev.SECCIONES_HABILITADAS).filter(function (s) {
         return s === '*' || permiteEnLista_(ses.secciones, s);
@@ -610,9 +751,7 @@ function crearMotorEcre_(customEnv) {
     if (!payload || typeof payload !== 'object') {
       return { ok: false, codigo: 'DATOS_INVALIDOS', mensaje: 'Solicitud de estudiantes inválida.' };
     }
-    var ss = abrirLibro_();
-    exigirEsquemaListo_(ss);
-    var ver = validarSesionInterna_(ss, payload.sesionToken);
+    var ver = validarSesionOptimizada_(null, payload.sesionToken, true);
     if (!ver.ok) return ver;
     var ses = ver.sesion;
 
@@ -623,43 +762,14 @@ function crearMotorEcre_(customEnv) {
       return { ok: false, codigo: 'FILTRO_INCOMPLETO', mensaje: 'Seleccione nivel, grado y sección.' };
     }
     if (!permiteEnLista_(ses.niveles, nivel) || !permiteEnLista_(ses.grados, claveNorm_(grado)) || !permiteEnLista_(ses.secciones, seccion)) {
-      auditar_(ss, {
+      auditar_(null, {
         tipo: 'LISTADO_FUERA_DE_ALCANCE', actor: 'DIGITACION', sesionId: ses.sesionId,
         resultado: 'RECHAZADO', codigo: 'ALCANCE_NO_AUTORIZADO', detalle: nivel + '|' + grado + '|' + seccion
       });
       return { ok: false, codigo: 'ALCANCE_NO_AUTORIZADO', mensaje: 'La sesión actual no autoriza consultar ese grado o sección.' };
     }
 
-    var tablaPadron = leerTabla_(ss.getSheetByName('PADRON'));
-    var estudiantes = [];
-    for (var i = 0; i < tablaPadron.rows.length; i++) {
-      var st = tablaPadron.rows[i];
-      var estEstado = claveNorm_(st.ESTADO || 'ACTIVO');
-      if (estEstado !== 'ACTIVO' && estEstado !== 'MATRICULADO') continue;
-      if (String(st.ANIO_LECTIVO).trim() !== String(ses.anioLectivo).trim()) continue;
-      if (claveNorm_(st.NIVEL) !== nivel) continue;
-      if (String(st.GRADO).trim() !== grado) continue;
-      if (seccionNorm_(st.SECCION) !== seccion) continue;
-
-      var idEst = textoLimpio_(st.ESTUDIANTE_ID, 80);
-      var apellidos = textoLimpio_(st.APELLIDOS, 120);
-      var nombres = textoLimpio_(st.NOMBRES, 120);
-      if (!idEst || (!apellidos && !nombres)) continue;
-      /* Privacidad estricta: solo identificador estable, orden y apellidos/nombres del grupo autorizado. */
-      estudiantes.push({
-        estudianteId: idEst,
-        apellidos: apellidos,
-        nombres: nombres,
-        nombreCompleto: apellidos && nombres ? (apellidos + ', ' + nombres) : (apellidos || nombres),
-        orden: Number(st.ORDEN) > 0 ? Number(st.ORDEN) : 9999
-      });
-    }
-
-    estudiantes.sort(function (a, b) {
-      if (a.orden !== b.orden) return a.orden - b.orden;
-      return a.nombreCompleto.localeCompare(b.nombreCompleto, 'es');
-    });
-
+    var estudiantes = obtenerEstudiantesAulaOptimizados_(null, ses.anioLectivo, nivel, grado, seccion, false);
     return {
       ok: true,
       estudiantes: estudiantes,
@@ -668,7 +778,35 @@ function crearMotorEcre_(customEnv) {
     };
   }
 
-  function guardarRespuestasDigitacion_(payload) {
+  /* Recuperación segura sin LockService cuando se perdió la respuesta HTTP de una solicitud ya enviada */
+  function buscarEntidad_(ss, nombre, columna, id) {
+    var sh = ss.getSheetByName(nombre);
+    if (!sh || sh.getLastRow() < 2) return null;
+    var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    var col = headers.indexOf(columna) + 1;
+    if (!col) return null;
+    var hits = sh.getRange(2, col, sh.getLastRow()-1, 1).createTextFinder(id)
+      .matchEntireCell(true).matchCase(true).useRegularExpression(false).findAll();
+    if (hits.length !== 1) return null;
+    var n = hits[0].getRow(), values = sh.getRange(n, 1, 1, headers.length).getValues()[0];
+    var obj = {_rowNumber:n};
+    headers.forEach(function(key,i){obj[key]=values[i];});
+    return obj;
+  }
+
+  // Search only identifier columns; transfer full rows only for candidate receipts.
+  function filasCoincidentes_(hoja, ultima, columna, id) {
+    if (ultima < 2) return [];
+    var celdas = hoja.getRange(2, columna, ultima - 1, 1).createTextFinder(id)
+      .matchEntireCell(true).matchCase(true).useRegularExpression(false).findAll();
+    return celdas.map(function (celda) { return hoja.getRange(celda.getRow(), 1, 1, 22).getValues()[0]; });
+  }
+
+  function verificarSolicitudDigitacion_(payload) {
+    return guardarRespuestasDigitacion_(payload, true);
+  }
+
+  function guardarRespuestasDigitacion_(payload, soloConsulta) {
     if (!payload || typeof payload !== 'object') {
       return { ok: false, codigo: 'DATOS_INVALIDOS', mensaje: 'Datos de envío no válidos.' };
     }
@@ -707,263 +845,374 @@ function crearMotorEcre_(customEnv) {
       respuestas.push(claveNorm_(item));
     }
 
+    /* Fase 1 (Fuera del Lock): validar sesión, alcance, evaluación, alternativas y estudiante usando caché */
+    var verSes = validarSesionOptimizada_(null, sesionToken, true);
+    if (!verSes.ok) return verSes;
+    var ses = verSes.sesion;
+
+    if (!permiteEnLista_(ses.etapas, etapa) ||
+        !permiteEnLista_(ses.niveles, nivel) ||
+        !permiteEnLista_(ses.grados, claveNorm_(grado)) ||
+        !permiteEnLista_(ses.secciones, seccion) ||
+        !permiteEnLista_(ses.evaluaciones, claveNorm_(evaluacionId))) {
+      auditar_(null, {
+        tipo: 'ENVIO_FUERA_DE_ALCANCE', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
+        evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
+        resultado: 'RECHAZADO', codigo: 'ALCANCE_NO_AUTORIZADO', detalle: etapa + '|' + nivel + '|' + grado + '|' + seccion
+      });
+      return { ok: false, codigo: 'ALCANCE_NO_AUTORIZADO', mensaje: 'Esta sesión no autoriza registrar respuestas en la evaluación o sección indicada.' };
+    }
+
+    var libro = abrirLibro_();
+    var evalFila = buscarEntidad_(libro, 'EVALUACIONES', 'EVALUACION_ID', evaluacionId);
+    if (!evalFila || !evaluacionPermitidaEnSesion_(evalFila, ses)) {
+      auditar_(null, {
+        tipo: 'EVALUACION_NO_HABILITADA', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
+        evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
+        resultado: 'RECHAZADO', codigo: 'EVALUACION_NO_HABILITADA', detalle: 'No habilitada o inexistente'
+      });
+      return { ok: false, codigo: 'EVALUACION_NO_HABILITADA', mensaje: 'La evaluación seleccionada no está habilitada para recepción.' };
+    }
+
+    var secsEval = listaAlcance_(evalFila.SECCIONES_HABILITADAS);
+    if (claveNorm_(evalFila.ETAPA) !== etapa ||
+        claveNorm_(evalFila.NIVEL) !== nivel ||
+        String(evalFila.GRADO).trim() !== grado ||
+        claveNorm_(evalFila.AREA_CODIGO) !== areaCodigo ||
+        !permiteEnLista_(secsEval, seccion)) {
+      return { ok: false, codigo: 'CONTEXTO_INCONSISTENTE', mensaje: 'Los datos de etapa, nivel, grado, sección o área no coinciden con la evaluación seleccionada.' };
+    }
+
+    var totalEsperado = parseInt(evalFila.CANTIDAD_PREGUNTAS, 10);
+    if (respuestas.length !== totalEsperado) {
+      return {
+        ok: false,
+        codigo: 'CANTIDAD_PREGUNTAS_INVALIDA',
+        mensaje: 'Se esperaban exactamente ' + totalEsperado + ' respuestas y se recibieron ' + respuestas.length + '.'
+      };
+    }
+
+    var altsPermitidas = alternativasDeEval_(evalFila.ALTERNATIVAS);
+    var permiteBlanco = claveNorm_(evalFila.PERMITE_BLANCO || 'SI') !== 'NO';
+    var conteoMarcadas = 0;
+    var conteoBlanco = 0;
+    for (var q = 0; q < respuestas.length; q++) {
+      var r = respuestas[q];
+      if (r === 'BLANCO') {
+        if (!permiteBlanco) {
+          return { ok: false, codigo: 'BLANCO_NO_PERMITIDO', mensaje: 'La pregunta N.° ' + (q + 1) + ' no admite respuesta en blanco en esta evaluación.' };
+        }
+        conteoBlanco++;
+      } else if (altsPermitidas.indexOf(r) !== -1) {
+        conteoMarcadas++;
+      } else {
+        return {
+          ok: false,
+          codigo: 'ALTERNATIVA_INVALIDA',
+          mensaje: 'Alternativa no válida en la pregunta N.° ' + (q + 1) + ': ' + r + '.'
+        };
+      }
+    }
+
+    var est = buscarEntidad_(libro, 'PADRON', 'ESTUDIANTE_ID', estudianteId);
+    var estObj = est && ['ACTIVO','MATRICULADO'].indexOf(claveNorm_(est.ESTADO || 'ACTIVO')) !== -1 &&
+      String(est.ANIO_LECTIVO) === ses.anioLectivo && claveNorm_(est.NIVEL) === nivel &&
+      String(est.GRADO) === grado && seccionNorm_(est.SECCION) === seccion &&
+      {nombreCompleto:[est.APELLIDOS,est.NOMBRES].filter(Boolean).join(', ')};
+    if (!estObj) {
+      auditar_(null, {
+        tipo: 'ESTUDIANTE_INVALIDO', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
+        evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
+        resultado: 'RECHAZADO', codigo: 'ESTUDIANTE_INVALIDO', detalle: nivel + '|' + grado + '|' + seccion
+      });
+      return { ok: false, codigo: 'ESTUDIANTE_INVALIDO', mensaje: 'El estudiante seleccionado no pertenece al grado/sección indicado o no se encuentra activo.' };
+    }
+
+    var integridadSha256 = sha256Hex_(JSON.stringify([evaluacionId, seccion, estudianteId, respuestas]));
+    var claveSolCache = claveCacheSolicitud_(solicitudId);
+    var claveDupCache = claveCacheDuplicado_(evaluacionId, estudianteId);
+
+    /* Atajo rápido pre-lock de idempotencia mediante CacheService */
+    var previoSolCache = cacheGetJson_(claveSolCache);
+    if (previoSolCache) {
+      if (previoSolCache.sesionId === ses.sesionId && previoSolCache.evaluacionId === evaluacionId &&
+          previoSolCache.estudianteId === estudianteId &&
+          previoSolCache.integridadSha256 === integridadSha256) {
+        auditar_(null, {
+          tipo: 'REINTENTO_IDEMPOTENTE', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
+          evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
+          resultado: 'OK', codigo: 'CONFIRMADO_PREVIAMENTE', detalle: previoSolCache.registroId
+        });
+        return {
+          ok: true,
+          encontrado: true,
+          idempotentReplay: true,
+          codigo: 'CONFIRMADO_PREVIAMENTE',
+          registroId: previoSolCache.registroId,
+          solicitudId: solicitudId,
+          evaluacionId: evaluacionId,
+          estudianteId: estudianteId,
+          integridadSha256: integridadSha256,
+          fechaHoraServidor: previoSolCache.fechaHoraServidor,
+          cantidadPreguntas: previoSolCache.cantidadPreguntas,
+          conteoMarcadas: previoSolCache.conteoMarcadas,
+          conteoBlanco: previoSolCache.conteoBlanco
+        };
+      }
+      return { ok: false, codigo: 'SOLICITUD_CONFLICTO', mensaje: 'El identificador de solicitud ya fue empleado con datos distintos.' };
+    }
+
+    if (soloConsulta) {
+      var hoja = abrirLibro_().getSheetByName('RESPUESTAS');
+      var filas = filasCoincidentes_(hoja, hoja.getLastRow(), 2, solicitudId);
+      for (var i = 0; i < filas.length; i++) {
+        var f = filas[i];
+        if (claveNorm_(f[21]) !== 'REGISTRADO') continue;
+        if (String(f[17]) !== ses.sesionId || String(f[20]) !== integridadSha256 || String(f[16]) !== JSON.stringify(respuestas))
+          return {ok:false, codigo:'SOLICITUD_CONFLICTO'};
+        return {ok:true, encontrado:true, idempotentReplay:true, registroId:String(f[0]), solicitudId:solicitudId,
+          evaluacionId:evaluacionId, estudianteId:estudianteId, fechaHoraServidor:String(f[19]),
+          cantidadPreguntas:Number(f[12]), conteoMarcadas:Number(f[13]), conteoBlanco:Number(f[14])};
+      }
+      return {ok:true, encontrado:false, codigo:'NO_REGISTRADO_AUN'};
+    }
+
+    var previoDupCache = cacheGetJson_(claveDupCache);
+    if (previoDupCache && previoDupCache.solicitudId && previoDupCache.solicitudId !== solicitudId) {
+      auditar_(null, {
+        tipo: 'DUPLICADO_RECHAZADO', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
+        evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
+        resultado: 'RECHAZADO', codigo: 'REGISTRO_DUPLICADO', detalle: 'Registro previo=' + previoDupCache.registroId
+      });
+      return {
+        ok: false,
+        codigo: 'REGISTRO_DUPLICADO',
+        mensaje: 'Ya existe un examen almacenado para este estudiante en esta evaluación. Por seguridad no se sobrescribió el registro previo.'
+      };
+    }
+
+    /* Preparar fila completa en memoria antes de solicitar el bloqueo */
+    var registroId = uuidCorto_('REG');
+    var cadenaOriginal = respuestas.map(function (val, idx) { return (idx + 1) + ':' + val; }).join('|');
+    var jsonOriginal = JSON.stringify(respuestas);
+
+    /* Fase 2 (Sección crítica mínima con LockService): verificar unicidad en RESPUESTAS, escribir y confirmar */
     var lock = env_().LockService.getScriptLock();
-    if (!lock.tryLock(15000)) {
+    if (!lock.tryLock(LOCK_WAIT_GUARDADO_MS)) {
       return {
         ok: false,
         retryable: true,
         codigo: 'SERVIDOR_OCUPADO',
-        mensaje: 'El servidor está procesando otros envíos en este instante. Sus respuestas siguen seguras en pantalla; reintente.'
+        sugerirEsperaMs: 450 + Math.floor(Math.random() * 550),
+        mensaje: 'Alta concurrencia momentánea en el servidor. Reintentando de forma segura sin perder sus respuestas.'
       };
     }
 
+    var eventoAuditoriaPostLock = null;
+    var respuestaFinal = null;
+    var ssRef = null;
+
     try {
-      var ss = abrirLibro_();
-      exigirEsquemaListo_(ss);
-
-      var verSes = validarSesionInterna_(ss, sesionToken);
-      if (!verSes.ok) return verSes;
-      var ses = verSes.sesion;
-
-      if (!permiteEnLista_(ses.etapas, etapa) ||
-          !permiteEnLista_(ses.niveles, nivel) ||
-          !permiteEnLista_(ses.grados, claveNorm_(grado)) ||
-          !permiteEnLista_(ses.secciones, seccion) ||
-          !permiteEnLista_(ses.evaluaciones, claveNorm_(evaluacionId))) {
-        auditar_(ss, {
-          tipo: 'ENVIO_FUERA_DE_ALCANCE', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
-          evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
-          resultado: 'RECHAZADO', codigo: 'ALCANCE_NO_AUTORIZADO', detalle: etapa + '|' + nivel + '|' + grado + '|' + seccion
-        });
-        return { ok: false, codigo: 'ALCANCE_NO_AUTORIZADO', mensaje: 'Esta sesión no autoriza registrar respuestas en la evaluación o sección indicada.' };
+      /* Comprobar que la sesión no se haya cerrado o vencido durante la espera del bloqueo */
+      if (cacheGetJson_('ecre_ses_cerrada_' + ses.sesionId) || ahora_().getTime() >= Date.parse(ses.expiraEn)) {
+        return { ok: false, codigo: 'SESION_CERRADA', mensaje: 'La sesión de digitación se cerró o expiró antes de completar el registro.' };
       }
 
-      /* Validar evaluación habilitada */
-      var tablaEval = leerTabla_(ss.getSheetByName('EVALUACIONES'));
-      var evalFila = null;
-      for (var eIdx = 0; eIdx < tablaEval.rows.length; eIdx++) {
-        if (String(tablaEval.rows[eIdx].EVALUACION_ID).trim() === evaluacionId) {
-          evalFila = tablaEval.rows[eIdx];
-          break;
-        }
-      }
-      if (!evalFila || !evaluacionPermitidaEnSesion_(evalFila, ses)) {
-        auditar_(ss, {
-          tipo: 'EVALUACION_NO_HABILITADA', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
-          evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
-          resultado: 'RECHAZADO', codigo: 'EVALUACION_NO_HABILITADA', detalle: 'No habilitada o inexistente'
-        });
-        return { ok: false, codigo: 'EVALUACION_NO_HABILITADA', mensaje: 'La evaluación seleccionada no está habilitada para recepción.' };
+      ssRef = libro;
+      var vigente = validarSesionOptimizada_(ssRef, sesionToken, false);
+      if (!vigente.ok) return vigente;
+      if (JSON.stringify(vigente.sesion) !== JSON.stringify(ses)) return {ok:false, codigo:'ALCANCE_MODIFICADO'};
+      var shResp = ssRef.getSheetByName('RESPUESTAS');
+      if (!shResp || shResp.getLastRow() < 1) {
+        var errNoInit = new Error('La base ECRE aún no ha sido inicializada.');
+        errNoInit.code = 'BASE_NO_INICIALIZADA';
+        throw errNoInit;
       }
 
-      var secsEval = listaAlcance_(evalFila.SECCIONES_HABILITADAS);
-      if (claveNorm_(evalFila.ETAPA) !== etapa ||
-          claveNorm_(evalFila.NIVEL) !== nivel ||
-          String(evalFila.GRADO).trim() !== grado ||
-          claveNorm_(evalFila.AREA_CODIGO) !== areaCodigo ||
-          !permiteEnLista_(secsEval, seccion)) {
-        return { ok: false, codigo: 'CONTEXTO_INCONSISTENTE', mensaje: 'Los datos de etapa, nivel, grado, sección o área no coinciden con la evaluación seleccionada.' };
-      }
+      var lastRow = shResp.getLastRow();
+      if (lastRow >= 2) {
+        var filasResp = filasCoincidentes_(shResp, lastRow, 2, solicitudId);
+        if (!filasResp.some(function(f){return claveNorm_(f[21] || 'REGISTRADO') === 'REGISTRADO';})) filasResp = filasCoincidentes_(shResp, lastRow, 11, estudianteId);
+        for (var rIdx = 0; rIdx < filasResp.length; rIdx++) {
+          var prev = filasResp[rIdx];
+          if (claveNorm_(prev[21] || 'REGISTRADO') !== 'REGISTRADO') continue;
 
-      var totalEsperado = parseInt(evalFila.CANTIDAD_PREGUNTAS, 10);
-      if (respuestas.length !== totalEsperado) {
-        return {
-          ok: false,
-          codigo: 'CANTIDAD_PREGUNTAS_INVALIDA',
-          mensaje: 'Se esperaban exactamente ' + totalEsperado + ' respuestas y se recibieron ' + respuestas.length + '.'
-        };
-      }
-
-      var altsPermitidas = alternativasDeEval_(evalFila.ALTERNATIVAS);
-      var permiteBlanco = claveNorm_(evalFila.PERMITE_BLANCO || 'SI') !== 'NO';
-      var conteoMarcadas = 0;
-      var conteoBlanco = 0;
-      for (var q = 0; q < respuestas.length; q++) {
-        var r = respuestas[q];
-        if (r === 'BLANCO') {
-          if (!permiteBlanco) {
-            return { ok: false, codigo: 'BLANCO_NO_PERMITIDO', mensaje: 'La pregunta N.° ' + (q + 1) + ' no admite respuesta en blanco en esta evaluación.' };
-          }
-          conteoBlanco++;
-        } else if (altsPermitidas.indexOf(r) !== -1) {
-          conteoMarcadas++;
-        } else {
-          return {
-            ok: false,
-            codigo: 'ALTERNATIVA_INVALIDA',
-            mensaje: 'Alternativa no válida en la pregunta N.° ' + (q + 1) + ': ' + r + '.'
-          };
-        }
-      }
-
-      /* Validar estudiante activo en el grupo exacto */
-      var tablaPadron = leerTabla_(ss.getSheetByName('PADRON'));
-      var estFila = null;
-      for (var pIdx = 0; pIdx < tablaPadron.rows.length; pIdx++) {
-        var cand = tablaPadron.rows[pIdx];
-        var estadoEst = claveNorm_(cand.ESTADO || 'ACTIVO');
-        if (String(cand.ESTUDIANTE_ID).trim() === estudianteId &&
-            (estadoEst === 'ACTIVO' || estadoEst === 'MATRICULADO') &&
-            String(cand.ANIO_LECTIVO).trim() === String(ses.anioLectivo).trim() &&
-            claveNorm_(cand.NIVEL) === nivel &&
-            String(cand.GRADO).trim() === grado &&
-            seccionNorm_(cand.SECCION) === seccion) {
-          estFila = cand;
-          break;
-        }
-      }
-      if (!estFila) {
-        auditar_(ss, {
-          tipo: 'ESTUDIANTE_INVALIDO', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
-          evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
-          resultado: 'RECHAZADO', codigo: 'ESTUDIANTE_INVALIDO', detalle: nivel + '|' + grado + '|' + seccion
-        });
-        return { ok: false, codigo: 'ESTUDIANTE_INVALIDO', mensaje: 'El estudiante seleccionado no pertenece al grado/sección indicado o no se encuentra activo.' };
-      }
-
-      var integridadSha256 = sha256Hex_(JSON.stringify([evaluacionId, seccion, estudianteId, respuestas]));
-
-      /* Prevención de solicitudes repetidas y registros duplicados sin sobrescritura */
-      var shResp = ss.getSheetByName('RESPUESTAS');
-      var tablaResp = leerTabla_(shResp);
-      for (var rIdx = 0; rIdx < tablaResp.rows.length; rIdx++) {
-        var prev = tablaResp.rows[rIdx];
-        if (claveNorm_(prev.ESTADO_REGISTRO || 'REGISTRADO') !== 'REGISTRADO') continue;
-
-        if (String(prev.SOLICITUD_ID).trim() === solicitudId) {
-          if (String(prev.EVALUACION_ID).trim() === evaluacionId &&
-              String(prev.ESTUDIANTE_ID).trim() === estudianteId &&
-              String(prev.INTEGRIDAD_SHA256).trim() === integridadSha256) {
-            auditar_(ss, {
-              tipo: 'REINTENTO_IDEMPOTENTE', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
+          if (String(prev[1]).trim() === solicitudId) {
+            if (String(prev[17]) === ses.sesionId && String(prev[2]).trim() === evaluacionId &&
+                String(prev[10]).trim() === estudianteId &&
+                String(prev[20]).trim() === integridadSha256 && String(prev[16]) === jsonOriginal) {
+              var reciboPrevio = {
+                sesionId: ses.sesionId,
+                registroId: String(prev[0]),
+                solicitudId: solicitudId,
+                evaluacionId: evaluacionId,
+                estudianteId: estudianteId,
+                integridadSha256: integridadSha256,
+                fechaHoraServidor: String(prev[19]),
+                cantidadPreguntas: Number(prev[12]),
+                conteoMarcadas: Number(prev[13]),
+                conteoBlanco: Number(prev[14])
+              };
+              cachePutJson_(claveSolCache, reciboPrevio, 21600);
+              eventoAuditoriaPostLock = {
+                tipo: 'REINTENTO_IDEMPOTENTE', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
+                evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
+                resultado: 'OK', codigo: 'CONFIRMADO_PREVIAMENTE', detalle: reciboPrevio.registroId
+              };
+              respuestaFinal = {
+                ok: true,
+                encontrado: true,
+                idempotentReplay: true,
+                codigo: 'CONFIRMADO_PREVIAMENTE',
+                registroId: reciboPrevio.registroId,
+                solicitudId: solicitudId,
+                evaluacionId: evaluacionId,
+                estudianteId: estudianteId,
+                integridadSha256: integridadSha256,
+                fechaHoraServidor: reciboPrevio.fechaHoraServidor,
+                cantidadPreguntas: reciboPrevio.cantidadPreguntas,
+                conteoMarcadas: reciboPrevio.conteoMarcadas,
+                conteoBlanco: reciboPrevio.conteoBlanco
+              };
+              break;
+            }
+            eventoAuditoriaPostLock = {
+              tipo: 'SOLICITUD_CONFLICTO', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
               evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
-              resultado: 'OK', codigo: 'CONFIRMADO_PREVIAMENTE', detalle: String(prev.REGISTRO_ID)
-            });
-            return {
-              ok: true,
-              idempotentReplay: true,
-              codigo: 'CONFIRMADO_PREVIAMENTE',
-              registroId: String(prev.REGISTRO_ID),
-              evaluacionId: evaluacionId,
-              estudianteId: estudianteId,
-              fechaHoraServidor: String(prev.FECHA_HORA_SERVIDOR),
-              cantidadPreguntas: Number(prev.CANTIDAD_PREGUNTAS),
-              conteoMarcadas: Number(prev.CONTEO_MARCADAS),
-              conteoBlanco: Number(prev.CONTEO_BLANCO)
+              resultado: 'RECHAZADO', codigo: 'SOLICITUD_CONFLICTO', detalle: 'Mismo solicitudId con carga distinta'
             };
+            respuestaFinal = { ok: false, codigo: 'SOLICITUD_CONFLICTO', mensaje: 'El identificador de solicitud ya fue empleado con datos distintos.' };
+            break;
           }
-          auditar_(ss, {
-            tipo: 'SOLICITUD_CONFLICTO', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
-            evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
-            resultado: 'RECHAZADO', codigo: 'SOLICITUD_CONFLICTO', detalle: 'Mismo solicitudId con carga distinta'
-          });
-          return { ok: false, codigo: 'SOLICITUD_CONFLICTO', mensaje: 'El identificador de solicitud ya fue empleado con datos distintos.' };
-        }
 
-        if (String(prev.EVALUACION_ID).trim() === evaluacionId &&
-            String(prev.ESTUDIANTE_ID).trim() === estudianteId) {
-          auditar_(ss, {
-            tipo: 'DUPLICADO_RECHAZADO', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
-            evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
-            resultado: 'RECHAZADO', codigo: 'REGISTRO_DUPLICADO', detalle: 'Registro previo=' + prev.REGISTRO_ID
-          });
-          return {
-            ok: false,
-            codigo: 'REGISTRO_DUPLICADO',
-            mensaje: 'Ya existe un examen almacenado para este estudiante en esta evaluación. Por seguridad no se sobrescribió el registro previo.'
-          };
-        }
-      }
-
-      var registroId = uuidCorto_('REG');
-      var tsServidor = isoServidor_();
-      var apellidos = textoLimpio_(estFila.APELLIDOS, 120);
-      var nombres = textoLimpio_(estFila.NOMBRES, 120);
-      var nombreCompleto = apellidos && nombres ? (apellidos + ', ' + nombres) : (apellidos || nombres);
-      var cadenaOriginal = respuestas.map(function (r, idx) { return (idx + 1) + ':' + r; }).join('|');
-      var jsonOriginal = JSON.stringify(respuestas);
-
-      var nuevaFila = [
-        registroId,
-        solicitudId,
-        evaluacionId,
-        String(ses.anioLectivo),
-        etapa,
-        nivel,
-        grado,
-        seccion,
-        areaCodigo,
-        textoLimpio_(evalFila.AREA_NOMBRE, 80),
-        estudianteId,
-        nombreCompleto,
-        totalEsperado,
-        conteoMarcadas,
-        conteoBlanco,
-        cadenaOriginal,
-        jsonOriginal,
-        ses.sesionId,
-        estacion,
-        tsServidor,
-        integridadSha256,
-        'REGISTRADO'
-      ];
-
-      shResp.appendRow(nuevaFila);
-      if (typeof env_().SpreadsheetApp.flush === 'function') env_().SpreadsheetApp.flush();
-
-      /* Verificación de almacenamiento efectivo antes de confirmar éxito */
-      var ultimaFila = shResp.getLastRow();
-      var verificacion = ultimaFila >= 2 ? shResp.getRange(ultimaFila, 1, 1, 22).getValues()[0] : null;
-      var verificado = verificacion &&
-        String(verificacion[0]) === registroId &&
-        String(verificacion[20]) === integridadSha256;
-
-      if (!verificado) {
-        var verTabla = leerTabla_(shResp);
-        for (var vIdx = verTabla.rows.length - 1; vIdx >= 0; vIdx--) {
-          if (String(verTabla.rows[vIdx].REGISTRO_ID) === registroId &&
-              String(verTabla.rows[vIdx].INTEGRIDAD_SHA256) === integridadSha256) {
-            verificado = true;
+          if (String(prev[2]).trim() === evaluacionId &&
+              String(prev[10]).trim() === estudianteId) {
+            cachePutJson_(claveDupCache, { registroId: String(prev[0]), solicitudId: String(prev[1]).trim() }, 21600);
+            eventoAuditoriaPostLock = {
+              tipo: 'DUPLICADO_RECHAZADO', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
+              evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
+              resultado: 'RECHAZADO', codigo: 'REGISTRO_DUPLICADO', detalle: 'Registro previo=' + prev[0]
+            };
+            respuestaFinal = {
+              ok: false,
+              codigo: 'REGISTRO_DUPLICADO',
+              mensaje: 'Ya existe un examen almacenado para este estudiante en esta evaluación. Por seguridad no se sobrescribió el registro previo.'
+            };
             break;
           }
         }
       }
 
-      if (!verificado) {
-        throw new Error('La verificación posterior a la escritura no encontró el registro confirmado.');
+      if (!respuestaFinal) {
+        var tsServidor = isoServidor_();
+        var nuevaFila = [
+          registroId,
+          solicitudId,
+          evaluacionId,
+          String(ses.anioLectivo),
+          etapa,
+          nivel,
+          grado,
+          seccion,
+          areaCodigo,
+           evalFila.AREA_NOMBRE,
+          estudianteId,
+          estObj.nombreCompleto,
+          totalEsperado,
+          conteoMarcadas,
+          conteoBlanco,
+          cadenaOriginal,
+          jsonOriginal,
+          ses.sesionId,
+          estacion,
+          tsServidor,
+          integridadSha256,
+          'REGISTRADO'
+        ];
+
+        /* Escritura directa en fila exacta + flush + verificación física de almacenamiento */
+        var filaDestino = lastRow + 1;
+        shResp.appendRow(nuevaFila);
+        if (typeof env_().SpreadsheetApp.flush === 'function') env_().SpreadsheetApp.flush();
+
+        var filaVerif = shResp.getLastRow() >= filaDestino
+          ? shResp.getRange(filaDestino, 1, 1, 22).getValues()[0]
+          : null;
+        var verificado = filaVerif && String(filaVerif[16]) === jsonOriginal &&
+          String(filaVerif[2]) === evaluacionId && String(filaVerif[21]) === 'REGISTRADO' &&
+          String(filaVerif[0]) === registroId &&
+          String(filaVerif[1]) === solicitudId &&
+          String(filaVerif[10]) === estudianteId &&
+          String(filaVerif[20]) === integridadSha256;
+
+        if (!verificado) {
+          throw new Error('La verificación física posterior a la escritura no encontró el registro confirmado.');
+        }
+
+        var reciboConfirmado = {
+          sesionId: ses.sesionId,
+          registroId: registroId,
+          solicitudId: solicitudId,
+          evaluacionId: evaluacionId,
+          estudianteId: estudianteId,
+          integridadSha256: integridadSha256,
+          fechaHoraServidor: tsServidor,
+          cantidadPreguntas: totalEsperado,
+          conteoMarcadas: conteoMarcadas,
+          conteoBlanco: conteoBlanco
+        };
+        cachePutJson_(claveSolCache, reciboConfirmado, 21600);
+        cachePutJson_(claveDupCache, { registroId: registroId, solicitudId: solicitudId }, 21600);
+
+        eventoAuditoriaPostLock = {
+          tipo: 'EXAMEN_REGISTRADO', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
+          evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
+          resultado: 'OK', codigo: 'ALMACENADO', detalle: registroId
+        };
+        respuestaFinal = {
+          ok: true,
+          idempotentReplay: false,
+          codigo: 'ALMACENADO',
+          registroId: registroId,
+          solicitudId: solicitudId,
+          evaluacionId: evaluacionId,
+          estudianteId: estudianteId,
+          integridadSha256: integridadSha256,
+          fechaHoraServidor: tsServidor,
+          cantidadPreguntas: totalEsperado,
+          conteoMarcadas: conteoMarcadas,
+          conteoBlanco: conteoBlanco
+        };
       }
-
-      auditar_(ss, {
-        tipo: 'EXAMEN_REGISTRADO', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
-        evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
-        resultado: 'OK', codigo: 'ALMACENADO', detalle: registroId
-      });
-
-      return {
-        ok: true,
-        idempotentReplay: false,
-        codigo: 'ALMACENADO',
-        registroId: registroId,
-        evaluacionId: evaluacionId,
-        estudianteId: estudianteId,
-        fechaHoraServidor: tsServidor,
-        cantidadPreguntas: totalEsperado,
-        conteoMarcadas: conteoMarcadas,
-        conteoBlanco: conteoBlanco
-      };
     } catch (err) {
       return {
         ok: false,
         retryable: true,
         codigo: err && err.code ? err.code : 'ERROR_ALMACENAMIENTO',
-        mensaje: 'No se pudo almacenar el examen en el servidor. Sus respuestas se conservan en pantalla para reintentar con seguridad.'
+        sugerirEsperaMs: 600 + Math.floor(Math.random() * 600),
+        mensaje: 'No se pudo almacenar el examen en el servidor. Sus respuestas se conservan protegidas para reintentar con seguridad.'
       };
     } finally {
+      /* Liberar LockService inmediatamente antes de registrar en AUDITORIA */
       try { lock.releaseLock(); } catch (_) {}
     }
+
+    if (eventoAuditoriaPostLock) {
+      auditar_(ssRef, eventoAuditoriaPostLock);
+    }
+    return respuestaFinal;
   }
 
   /* Operaciones administrativas del Menú Principal ECRE */
+  function requeridasFaltantes_(ss, lista) {
+    var faltan = [];
+    for (var i = 0; i < lista.length; i++) {
+      var sh = ss.getSheetByName(lista[i]);
+      if (!sh || sh.getLastRow() < 1) faltan.push(lista[i]);
+    }
+    return faltan;
+  }
+
   function obtenerEstadoMenu_(payload) {
     var admin = exigirAdmin_(payload);
     var ss = abrirLibro_();
@@ -989,13 +1238,15 @@ function crearMotorEcre_(customEnv) {
       };
     }
 
-    var cfg = leerMapaConfig_(ss);
+    /* Sincronizar invalida caché de catálogo y sesiones para reflejar ediciones manuales en la hoja */
+    cacheRemove_(CACHE_KEY_CATALOGO);
+    var paqueteCat = obtenerCatalogoOptimizado_(ss, true);
+    var cfg = paqueteCat.cfg;
     var anio = String(cfg.ANIO_LECTIVO || ahora_().getFullYear()).trim();
     var etapas = parseJsonSeguro_(cfg.ETAPAS_HABILITADAS, []);
     var niveles = parseJsonSeguro_(cfg.NIVELES_ESTRUCTURA, {});
     var areas = parseJsonSeguro_(cfg.AREAS_CATALOGO, []);
 
-    var tablaEval = leerTabla_(ss.getSheetByName('EVALUACIONES'));
     var tablaResp = leerTabla_(ss.getSheetByName('RESPUESTAS'));
     var tablaSes = leerTabla_(ss.getSheetByName('SESIONES'));
     var tablaPad = leerTabla_(ss.getSheetByName('PADRON'));
@@ -1006,8 +1257,8 @@ function crearMotorEcre_(customEnv) {
       SALIDA: { evaluaciones: 0, registros: 0 }
     };
     var evaluacionesAnio = [];
-    for (var i = 0; i < tablaEval.rows.length; i++) {
-      var ev = tablaEval.rows[i];
+    for (var i = 0; i < paqueteCat.evaluaciones.length; i++) {
+      var ev = paqueteCat.evaluaciones[i];
       if (String(ev.ANIO_LECTIVO).trim() !== anio) continue;
       var et = claveNorm_(ev.ETAPA);
       if (claveNorm_(ev.ESTADO) === 'HABILITADA' && resumenEtapas[et]) resumenEtapas[et].evaluaciones++;
@@ -1093,19 +1344,10 @@ function crearMotorEcre_(customEnv) {
     };
   }
 
-  function requeridasFaltantes_(ss, lista) {
-    var faltan = [];
-    for (var i = 0; i < lista.length; i++) {
-      var sh = ss.getSheetByName(lista[i]);
-      if (!sh || sh.getLastRow() < 1) faltan.push(lista[i]);
-    }
-    return faltan;
-  }
-
   function inicializarBaseAdmin_(payload) {
     var admin = exigirAdmin_(payload);
     var lock = env_().LockService.getScriptLock();
-    if (!lock.tryLock(15000)) {
+    if (!lock.tryLock(LOCK_WAIT_ADMIN_MS)) {
       return { ok: false, retryable: true, codigo: 'SERVIDOR_OCUPADO', mensaje: 'Servidor ocupado; reintente en unos segundos.' };
     }
     try {
@@ -1123,7 +1365,7 @@ function crearMotorEcre_(customEnv) {
       return { ok: false, codigo: 'ANIO_INVALIDO', mensaje: 'Ingrese un año académico válido de cuatro dígitos (por ejemplo, 2026 o 2027).' };
     }
     var lock = env_().LockService.getScriptLock();
-    if (!lock.tryLock(10000)) {
+    if (!lock.tryLock(LOCK_WAIT_ADMIN_MS)) {
       return { ok: false, retryable: true, codigo: 'SERVIDOR_OCUPADO', mensaje: 'Servidor ocupado; reintente.' };
     }
     try {
@@ -1149,6 +1391,7 @@ function crearMotorEcre_(customEnv) {
       } else {
         sh.appendRow(['ANIO_LECTIVO', anio, 'NUMERO', 'Año académico activo configurable', ts, admin.actor]);
       }
+      cacheRemove_(CACHE_KEY_CATALOGO);
       if (typeof env_().SpreadsheetApp.flush === 'function') env_().SpreadsheetApp.flush();
       auditar_(ss, {
         tipo: 'ANIO_ACTUALIZADO', actor: admin.actor, resultado: 'OK', codigo: 'ANIO_OK', detalle: 'ANIO_LECTIVO=' + anio
@@ -1162,7 +1405,7 @@ function crearMotorEcre_(customEnv) {
   function crearSesionDigitacion_(payload) {
     var admin = exigirAdmin_(payload);
     var lock = env_().LockService.getScriptLock();
-    if (!lock.tryLock(10000)) {
+    if (!lock.tryLock(LOCK_WAIT_ADMIN_MS)) {
       return { ok: false, retryable: true, codigo: 'SERVIDOR_OCUPADO', mensaje: 'Servidor ocupado; reintente.' };
     }
     try {
@@ -1176,7 +1419,7 @@ function crearMotorEcre_(customEnv) {
       var grados = textoLimpio_(payload.gradosPermitidos || '*', 120).toUpperCase();
       var secciones = textoLimpio_(payload.seccionesPermitidas || '*', 120).toUpperCase();
       var evaluaciones = textoLimpio_(payload.evaluacionesPermitidas || '*', 300).toUpperCase();
-      var descripcion = textoLimpio_(payload.descripcionAula || 'Aula de Innovación Pedagógica (15 PC)', 120);
+      var descripcion = textoLimpio_(payload.descripcionAula || 'Aula de Innovación Pedagógica', 120);
 
       var e = env_();
       var entropia = (e.Utilities && typeof e.Utilities.getUuid === 'function'
@@ -1231,7 +1474,7 @@ function crearMotorEcre_(customEnv) {
     var sesionId = textoLimpio_(payload && payload.sesionId, 60);
     if (!sesionId) return { ok: false, codigo: 'SESION_INVALIDA', mensaje: 'Indique la sesión a cerrar.' };
     var lock = env_().LockService.getScriptLock();
-    if (!lock.tryLock(10000)) {
+    if (!lock.tryLock(LOCK_WAIT_ADMIN_MS)) {
       return { ok: false, retryable: true, codigo: 'SERVIDOR_OCUPADO', mensaje: 'Servidor ocupado; reintente.' };
     }
     try {
@@ -1252,6 +1495,7 @@ function crearMotorEcre_(customEnv) {
       var ts = isoServidor_();
       if (colEstado > 0) shSes.getRange(fila._rowNumber, colEstado).setValue('CERRADA');
       if (colCerrada > 0) shSes.getRange(fila._rowNumber, colCerrada).setValue(ts);
+      cachePutJson_('ecre_ses_cerrada_' + sesionId, { cerradaEn: ts }, 21600);
       if (typeof env_().SpreadsheetApp.flush === 'function') env_().SpreadsheetApp.flush();
       auditar_(ss, {
         tipo: 'SESION_CERRADA', actor: admin.actor, sesionId: sesionId,
@@ -1276,7 +1520,6 @@ function crearMotorEcre_(customEnv) {
       .setXFrameOptionsMode(htmlSvc.XFrameOptionsMode.DEFAULT);
   }
 
-  /* Solo ejecutable desde el editor de Apps Script por el propietario real, nunca desde Web App anónima. */
   function configurarClaveInicialPropietario_(nuevaClave, spreadsheetIdOpcional) {
     var s = env_().Session;
     var activo = s && s.getActiveUser ? textoLimpio_(s.getActiveUser().getEmail(), 120).toLowerCase() : '';
@@ -1332,6 +1575,7 @@ function crearMotorEcre_(customEnv) {
     cerrarSesionDigitacion: function (p) { return ejecutarSeguro_(function () { return cerrarSesionDigitacion_(p); }); },
     validarSesionDigitacion: function (p) { return ejecutarSeguro_(function () { return validarSesionDigitacion_(p); }); },
     listarEstudiantesDigitacion: function (p) { return ejecutarSeguro_(function () { return listarEstudiantesDigitacion_(p); }); },
+    verificarSolicitudDigitacion: function (p) { return ejecutarSeguro_(function () { return verificarSolicitudDigitacion_(p); }); },
     guardarRespuestasDigitacion: function (p) { return ejecutarSeguro_(function () { return guardarRespuestasDigitacion_(p); }); },
     configurarClaveInicialPropietario: configurarClaveInicialPropietario_,
     esquema: ECRE_ESQUEMA_
@@ -1355,6 +1599,7 @@ function ecreCerrarSesionDigitacion(payload) { return motorEcre_().cerrarSesionD
 function ecreSincronizarMenu(payload) { return motorEcre_().obtenerEstadoMenu(payload); }
 function ecreValidarSesionDigitacion(payload) { return motorEcre_().validarSesionDigitacion(payload); }
 function ecreListarEstudiantesDigitacion(payload) { return motorEcre_().listarEstudiantesDigitacion(payload); }
+function ecreVerificarSolicitudDigitacion(payload) { return motorEcre_().verificarSolicitudDigitacion(payload); }
 function ecreGuardarRespuestasDigitacion(payload) { return motorEcre_().guardarRespuestasDigitacion(payload); }
 
 if (typeof module !== 'undefined' && module.exports) {

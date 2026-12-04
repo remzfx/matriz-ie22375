@@ -39,6 +39,11 @@ function crearEntornoAppsScriptSintetico(opciones = {}) {
         matriz.push(fila.map(v => (v === undefined ? '' : v)));
       },
       getRange: (row, col, numRows = 1, numCols = 1) => ({
+        createTextFinder: id => {
+          const finder={matchEntireCell:()=>finder,matchCase:()=>finder,useRegularExpression:()=>finder,
+            findAll:()=>matriz.slice(row-1,row-1+numRows).flatMap((r,i)=>String(r[col-1])===id?[{getRow:()=>row+i}]:[])};
+          return finder;
+        },
         getValues: () => {
           const out = [];
           for (let r = 0; r < numRows; r++) {
@@ -133,6 +138,10 @@ function crearEntornoAppsScriptSintetico(opciones = {}) {
     now: () => new Date(relojMs)
   };
 
+  if (opciones.cache) env.CacheService={getScriptCache:()=>({
+    get:k=>opciones.cache.get(k)||null,put:(k,v)=>opciones.cache.set(k,v),
+    remove:k=>opciones.cache.delete(k),removeAll:keys=>keys.forEach(k=>opciones.cache.delete(k))
+  })};
   const motor = crearMotorEcre(env);
 
   return {
@@ -402,6 +411,7 @@ function montarDomHtml(rutaRelativa, { motor, search = '', hash = '#sesion=TOKEN
       ecreSincronizarMenu: (p) => Promise.resolve().then(() => onOk && onOk(motor.obtenerEstadoMenu(p))),
       ecreValidarSesionDigitacion: (p) => Promise.resolve().then(() => onOk && onOk(motor.validarSesionDigitacion(p))),
       ecreListarEstudiantesDigitacion: (p) => Promise.resolve().then(() => onOk && onOk(motor.listarEstudiantesDigitacion(p))),
+      ecreVerificarSolicitudDigitacion: (p) => Promise.resolve().then(() => onOk && onOk(motor.verificarSolicitudDigitacion(p))),
       ecreGuardarRespuestasDigitacion: (p) => Promise.resolve().then(() => onOk && onOk(motor.guardarRespuestasDigitacion(p)))
     };
     return r;
@@ -814,7 +824,9 @@ test('6. Validación de datos, duplicados, reintentos idempotentes, errores de a
   ui.documento.getElementById('btnRevisarEnviar').click();
   ui.documento.getElementById('btnConfirmarGuardar').click();
   /* Esperar el backoff de reintento automático (350 ms) */
-  await new Promise(r => setTimeout(r, 420));
+  // Wait for the bounded retry sequence, including server-suggested jitter.
+  for (let i=0; i<200 && ui.documento.getElementById('btnConfirmarGuardar').disabled; i++)
+    await new Promise(r=>setTimeout(r,100));
   await ui.estabilizar(8);
 
   assert.equal(ui.documento.getElementById('zonaExito').classList.contains('hidden'), true, 'Prohibido mostrar éxito falso');
@@ -1072,4 +1084,63 @@ test('9. Entorno de demostración sintético opera aislado, simula fallos sin fa
   assert.equal(guardado.ok, true);
   assert.equal(guardado.conteoMarcadas, 8);
   assert.equal(guardado.conteoBlanco, 2);
+});
+for(const clientes of [15,35,50,70])test('Ráfaga simultánea con recuperación y confirmación física: '+clientes,()=>{
+ const ctx=crearEntornoAppsScriptSintetico(),{sesionToken}=sembrarBaseFicticiaCompleta(ctx);
+ const cola=[],confirmados=new Map(),latencias=[];
+ let libre=0,reintentos=0,ocupados=0;
+ const respuestas=ctx.libro.getSheetByName('RESPUESTAS');
+ for(let i=0;i<clientes;i++){
+  const id='FICT-EST-'+i;
+  ctx.libro.getSheetByName('PADRON').appendRow([id,'','Prueba','Simulada','SECUNDARIA','2','A',i+1,'ACTIVO','2026','']);
+  cola.push({t:0,i,p:{sesionToken,solicitudId:'SOL-FICT-'+i,evaluacionId:'EV-2026-ENT-S2-MAT',etapa:'ENTRADA',nivel:'SECUNDARIA',grado:'2',seccion:'A',areaCodigo:'MAT',estudianteId:id,respuestas:Array.from({length:5},(_,q)=>'ABCD'[(q+i)%4])}});
+ }
+ // Reloj discreto: servicio de 120 ms bajo lock y espera máxima de 4500 ms.
+ // Los reintentos se intercalan en la misma cola que las primeras transmisiones.
+ while(cola.length){
+  cola.sort((a,b)=>a.t-b.t||a.i-b.i);
+  const e=cola.shift();
+  if(!e.offline&&e.i===0){e.offline=true;e.t+=700;cola.push(e);reintentos++;continue;}
+  let r;
+  if(e.verificar){r=ctx.motor.verificarSolicitudDigitacion(e.p);assert.equal(r.encontrado,true);}
+  else{
+   const ocupado=libre-e.t>4500;
+   ctx.fijarBloqueoOcupado(ocupado);
+   r=ctx.motor.guardarRespuestasDigitacion(e.p);
+   ctx.fijarBloqueoOcupado(false);
+   if(ocupado){assert.equal(r.codigo,'SERVIDOR_OCUPADO');ocupados++;reintentos++;e.t+=4500+450+(e.i*137)%550;cola.push(e);continue;}
+   libre=Math.max(libre,e.t)+120;e.t=libre;
+   assert.equal(r.ok,true);
+   if(e.i===1){e.verificar=true;e.t+=650;cola.push(e);reintentos++;continue;}
+  }
+  assert.equal(r.solicitudId,e.p.solicitudId);
+  const fila=respuestas._matriz.find(x=>x[0]===r.registroId);
+  assert.ok(fila);assert.equal(fila[10],e.p.estudianteId);assert.deepEqual(JSON.parse(fila[16]),e.p.respuestas);
+  confirmados.set(e.i,e.p);latencias.push(e.t);
+ }
+ assert.equal(confirmados.size,clientes);assert.equal(respuestas.getLastRow()-1,clientes);
+ const original=JSON.stringify(respuestas._matriz);
+ const p=confirmados.get(0);
+ assert.equal(ctx.motor.guardarRespuestasDigitacion({...p,solicitudId:'SOL-OTRA-PC'}).codigo,'REGISTRO_DUPLICADO');
+ assert.equal(ctx.motor.guardarRespuestasDigitacion({...p,respuestas:Array(5).fill('B')}).codigo,'SOLICITUD_CONFLICTO');
+ assert.equal(JSON.stringify(respuestas._matriz),original);
+ latencias.sort((a,b)=>a-b);
+ console.log(JSON.stringify({clientes,almacenados:clientes,reintentos,ocupados,desconexiones:1,confirmacionesPerdidas:1,p95SimuladoMs:latencias[Math.ceil(clientes*.95)-1],maxSimuladoMs:latencias.at(-1)}));
+});
+
+test('Recibo caliente o frío exige autorización vigente y coincide con la carga y la sesión',()=>{
+ const cache=new Map(),ctx=crearEntornoAppsScriptSintetico({cache});
+ const {sesionToken,adminToken,sesionId}=sembrarBaseFicticiaCompleta(ctx);
+ const p={sesionToken,solicitudId:'SOL-PRUEBA-CACHE',evaluacionId:'EV-2026-ENT-S2-MAT',etapa:'ENTRADA',
+  nivel:'SECUNDARIA',grado:'2',seccion:'A',areaCodigo:'MAT',estudianteId:'EST-FICT-S2A-01',respuestas:Array(5).fill('A')};
+ const r=ctx.motor.guardarRespuestasDigitacion(p);assert.equal(r.ok,true);
+ for(const frio of [false,true]){
+  if(frio)cache.clear();
+  assert.equal(ctx.motor.verificarSolicitudDigitacion(p).registroId,r.registroId);
+  assert.equal(ctx.motor.verificarSolicitudDigitacion({...p,respuestas:Array(5).fill('B')}).ok,false);
+  assert.equal(ctx.motor.verificarSolicitudDigitacion({...p,seccion:'B'}).ok,false);
+ }
+ ctx.motor.cerrarSesionDigitacion({adminToken,sesionId});cache.clear();
+ assert.equal(ctx.motor.verificarSolicitudDigitacion(p).codigo,'SESION_CERRADA');
+ assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),2);
 });
