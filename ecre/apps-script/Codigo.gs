@@ -3,7 +3,7 @@
 'use strict';
 
 var ECRE_ESQUEMA_ = {
-  VERSION: '1.1.0',
+  VERSION: '1.2.0',
   LIBRO_SUGERIDO: 'ECRE_IE22375',
   HOJAS: {
     CONFIGURACION: [
@@ -19,12 +19,13 @@ var ECRE_ESQUEMA_ = {
       'CANTIDAD_PREGUNTAS', 'ALTERNATIVAS', 'PERMITE_BLANCO',
       'ESTADO', 'DESCRIPCION', 'ACTUALIZADO_EN'
     ],
+    BLOQUES: ['BLOQUE_ID','EVALUACION_ID','CODIGO_BLOQUE','NOMBRE_BLOQUE','ORDEN','CANTIDAD_PREGUNTAS','ALTERNATIVAS','PERMITE_BLANCO','OBLIGATORIO','ESTADO','VERSION','ACTUALIZADO_EN'],
     RESPUESTAS: [
       'REGISTRO_ID', 'SOLICITUD_ID', 'EVALUACION_ID', 'ANIO_LECTIVO',
       'ETAPA', 'NIVEL', 'GRADO', 'SECCION', 'AREA_CODIGO', 'AREA_NOMBRE',
       'ESTUDIANTE_ID', 'ESTUDIANTE_NOMBRE', 'CANTIDAD_PREGUNTAS',
       'CONTEO_MARCADAS', 'CONTEO_BLANCO', 'RESPUESTAS_CADENA', 'RESPUESTAS_JSON',
-      'SESION_ID', 'ESTACION', 'FECHA_HORA_SERVIDOR', 'INTEGRIDAD_SHA256', 'ESTADO_REGISTRO'
+      'SESION_ID', 'ESTACION', 'FECHA_HORA_SERVIDOR', 'INTEGRIDAD_SHA256', 'ESTADO_REGISTRO', 'BLOQUE_ID', 'BLOQUE_VERSION', 'BLOQUE_CONFIG_JSON'
     ],
     SESIONES: [
       'SESION_ID', 'TOKEN_HASH', 'CODIGO_PREFIJO', 'ANIO_LECTIVO',
@@ -210,7 +211,7 @@ function crearMotorEcre_(customEnv) {
   }
 
   function claveCacheSolicitud_(solicitudId) {
-    return 'ecre_sol_' + sha256Hex_(solicitudId).slice(0, 32);
+    return 'ecre_mb_sol_' + sha256Hex_(solicitudId).slice(0, 32);
   }
 
   function claveCacheDuplicado_(evaluacionId, estudianteId) {
@@ -338,6 +339,9 @@ function crearMotorEcre_(customEnv) {
       }
     }
 
+    var versionAnterior = tablaCfg.rows.find(function(r){return r.CLAVE === 'ESQUEMA_VERSION';});
+    if (versionAnterior && ['1.0.0','1.1.0'].indexOf(String(versionAnterior.VALOR)) >= 0)
+      shCfg.getRange(versionAnterior._rowNumber,tablaCfg.headers.indexOf('VALOR')+1).setValue(ECRE_ESQUEMA_.VERSION);
     cacheRemove_(CACHE_KEY_CATALOGO);
     if (typeof env_().SpreadsheetApp.flush === 'function') env_().SpreadsheetApp.flush();
     auditar_(ss, {
@@ -566,6 +570,28 @@ function crearMotorEcre_(customEnv) {
     return lista.indexOf(valorNorm) !== -1;
   }
 
+  function bloquesPara_(ev, filas) {
+    var propios = filas.filter(function(f){return String(f.EVALUACION_ID) === String(ev.EVALUACION_ID);});
+    var legacy = propios.length === 0;
+    if (legacy) propios = [Object.assign({},ev,{BLOQUE_ID:'GENERAL',CODIGO_BLOQUE:'GENERAL',NOMBRE_BLOQUE:'General',ORDEN:1,OBLIGATORIO:'SI',VERSION:'1',ESTADO:'HABILITADO'})];
+    var ids = new Set();
+    return propios.filter(function(f){return ['ACTIVO','HABILITADO','HABILITADA'].indexOf(claveNorm_(f.ESTADO)) >= 0;}).map(function(f){
+      var id = String(f.BLOQUE_ID || '').trim(), cant = Number(f.CANTIDAD_PREGUNTAS);
+      var raw=String(f.ALTERNATIVAS || (legacy?'A,B,C,D':'')).trim();
+      var alts=raw.startsWith('[')?JSON.parse(raw):raw.split(',');
+      if (!Array.isArray(alts) || alts.some(function(v){return typeof v!=='string' || !v.trim() || v.length>120;})) throw Error('Alternativas inválidas.');
+      alts=alts.map(claveNorm_);
+      if (!id || ids.has(id) || (!legacy && id === 'GENERAL') || !Number.isInteger(cant) || cant<1 || cant>200 ||
+          !f.VERSION || !f.NOMBRE_BLOQUE || !alts.length || new Set(alts).size!==alts.length || alts.indexOf('BLANCO')!==-1)
+        throw Error('Configuración de bloques inválida.');
+      ids.add(id);
+      var b={bloqueId:id,nombre:String(f.NOMBRE_BLOQUE),codigo:String(f.CODIGO_BLOQUE||id),orden:Number(f.ORDEN)||0,
+        version:String(f.VERSION),cantidadPreguntas:cant,alternativas:alts,permiteBlanco:claveNorm_(f.PERMITE_BLANCO || (legacy?'SI':''))==='SI',obligatorio:claveNorm_(f.OBLIGATORIO)==='SI'};
+      b.revision=sha256Hex_(JSON.stringify(b));
+      return b;
+    }).sort(function(a,b){return a.orden-b.orden || a.bloqueId.localeCompare(b.bloqueId);});
+  }
+
   function alternativasDeEval_(raw) {
     var texto = textoLimpio_(raw, 80);
     if (!texto) return ['A', 'B', 'C', 'D'];
@@ -675,6 +701,7 @@ function crearMotorEcre_(customEnv) {
       }
     });
 
+    var filasBloques = leerTabla_(abrirLibro_().getSheetByName('BLOQUES')).rows;
     var areasCfg = parseJsonSeguro_(cfg.AREAS_CATALOGO, []);
     var evaluaciones = [];
     for (var i = 0; i < paqueteCat.evaluaciones.length; i++) {
@@ -684,8 +711,9 @@ function crearMotorEcre_(customEnv) {
         return s === '*' || permiteEnLista_(ses.secciones, s);
       });
       if (seccionesEv.length === 0) continue;
-      var cant = parseInt(ev.CANTIDAD_PREGUNTAS, 10);
-      if (!cant || cant < 1 || cant > 200) continue;
+      var bloques = bloquesPara_(ev, filasBloques);
+      if (!bloques.length) continue;
+      var cant = bloques[0].cantidadPreguntas;
       var evNivel = claveNorm_(ev.NIVEL);
       var evGrado = String(ev.GRADO).trim();
       if (!nivelesFiltrados[evNivel]) {
@@ -719,6 +747,7 @@ function crearMotorEcre_(customEnv) {
         seccionesHabilitadas: seccionesEv,
         areaCodigo: claveNorm_(ev.AREA_CODIGO),
         areaNombre: textoLimpio_(ev.AREA_NOMBRE, 80),
+        bloques: bloques,
         cantidadPreguntas: cant,
         alternativas: alternativasDeEval_(ev.ALTERNATIVAS),
         permiteBlanco: claveNorm_(ev.PERMITE_BLANCO || 'SI') !== 'NO'
@@ -799,7 +828,7 @@ function crearMotorEcre_(customEnv) {
     if (ultima < 2) return [];
     var celdas = hoja.getRange(2, columna, ultima - 1, 1).createTextFinder(id)
       .matchEntireCell(true).matchCase(true).useRegularExpression(false).findAll();
-    return celdas.map(function (celda) { return hoja.getRange(celda.getRow(), 1, 1, 22).getValues()[0]; });
+    return celdas.map(function (celda) { return hoja.getRange(celda.getRow(), 1, 1, 25).getValues()[0]; });
   }
 
   function verificarSolicitudDigitacion_(payload) {
@@ -883,7 +912,16 @@ function crearMotorEcre_(customEnv) {
       return { ok: false, codigo: 'CONTEXTO_INCONSISTENTE', mensaje: 'Los datos de etapa, nivel, grado, sección o área no coinciden con la evaluación seleccionada.' };
     }
 
-    var totalEsperado = parseInt(evalFila.CANTIDAD_PREGUNTAS, 10);
+    var hojaBloques=libro.getSheetByName('BLOQUES');
+    var hojaRespuestas=libro.getSheetByName('RESPUESTAS');
+    if (!hojaBloques || !hojaRespuestas || JSON.stringify(hojaRespuestas.getRange(1,1,1,25).getValues()[0]) !== JSON.stringify(ECRE_ESQUEMA_.HOJAS.RESPUESTAS))
+      return {ok:false,codigo:'ESQUEMA_PENDIENTE',mensaje:'Verifique los encabezados del esquema multibloque.'};
+    var bloques=bloquesPara_(evalFila,leerTabla_(hojaBloques).rows);
+    var bloque=bloques.find(function(b){return b.bloqueId===(payload.bloqueId || 'GENERAL');});
+    var antiguo=!payload.bloqueId && !payload.bloqueVersion && !payload.bloqueRevision;
+    if (!bloque || (!(antiguo && bloque.bloqueId==='GENERAL') && (payload.bloqueVersion!==bloque.version || payload.bloqueRevision!==bloque.revision)))
+      return {ok:false,codigo:'BLOQUE_NO_VIGENTE',mensaje:'Revise el bloque y la versión del instrumento.'};
+    var totalEsperado = bloque.cantidadPreguntas;
     if (respuestas.length !== totalEsperado) {
       return {
         ok: false,
@@ -892,8 +930,8 @@ function crearMotorEcre_(customEnv) {
       };
     }
 
-    var altsPermitidas = alternativasDeEval_(evalFila.ALTERNATIVAS);
-    var permiteBlanco = claveNorm_(evalFila.PERMITE_BLANCO || 'SI') !== 'NO';
+    var altsPermitidas = bloque.alternativas;
+    var permiteBlanco = bloque.permiteBlanco;
     var conteoMarcadas = 0;
     var conteoBlanco = 0;
     for (var q = 0; q < respuestas.length; q++) {
@@ -928,9 +966,17 @@ function crearMotorEcre_(customEnv) {
       return { ok: false, codigo: 'ESTUDIANTE_INVALIDO', mensaje: 'El estudiante seleccionado no pertenece al grado/sección indicado o no se encuentra activo.' };
     }
 
-    var integridadSha256 = sha256Hex_(JSON.stringify([evaluacionId, seccion, estudianteId, respuestas]));
+    var integridadSha256 = sha256Hex_(JSON.stringify([evaluacionId, bloque.bloqueId, bloque.version, bloque.revision, seccion, estudianteId, respuestas]));
+    function coincideFila(f) {
+      if (String(f[17]) !== ses.sesionId || String(f[2]) !== evaluacionId || String(f[7]) !== seccion ||
+          String(f[10]) !== estudianteId || String(f[16]) !== JSON.stringify(respuestas)) return false;
+      if (!f[22] && !f[23] && !f[24] && bloque.bloqueId === 'GENERAL')
+        return String(f[20]) === sha256Hex_(JSON.stringify([evaluacionId,seccion,estudianteId,respuestas]));
+      return String(f[22]) === bloque.bloqueId && String(f[23]) === bloque.version &&
+        String(f[24]) === JSON.stringify(bloque) && String(f[20]) === integridadSha256;
+    }
     var claveSolCache = claveCacheSolicitud_(solicitudId);
-    var claveDupCache = claveCacheDuplicado_(evaluacionId, estudianteId);
+    var claveDupCache = claveCacheDuplicado_(JSON.stringify([evaluacionId,bloque.bloqueId]), estudianteId);
 
     /* Atajo rápido pre-lock de idempotencia mediante CacheService */
     var previoSolCache = cacheGetJson_(claveSolCache);
@@ -952,6 +998,7 @@ function crearMotorEcre_(customEnv) {
           solicitudId: solicitudId,
           evaluacionId: evaluacionId,
           estudianteId: estudianteId,
+          bloqueId:bloque.bloqueId, bloqueVersion:bloque.version, bloqueRevision:bloque.revision,
           integridadSha256: integridadSha256,
           fechaHoraServidor: previoSolCache.fechaHoraServidor,
           cantidadPreguntas: previoSolCache.cantidadPreguntas,
@@ -968,11 +1015,11 @@ function crearMotorEcre_(customEnv) {
       for (var i = 0; i < filas.length; i++) {
         var f = filas[i];
         if (claveNorm_(f[21]) !== 'REGISTRADO') continue;
-        if (String(f[17]) !== ses.sesionId || String(f[20]) !== integridadSha256 || String(f[16]) !== JSON.stringify(respuestas))
+        if (!coincideFila(f))
           return {ok:false, codigo:'SOLICITUD_CONFLICTO'};
-        return {ok:true, encontrado:true, idempotentReplay:true, registroId:String(f[0]), solicitudId:solicitudId,
+        return {ok:true, encontrado:true, bloqueId:bloque.bloqueId,bloqueVersion:bloque.version,bloqueRevision:bloque.revision,idempotentReplay:true, registroId:String(f[0]), solicitudId:solicitudId,
           evaluacionId:evaluacionId, estudianteId:estudianteId, fechaHoraServidor:String(f[19]),
-          cantidadPreguntas:Number(f[12]), conteoMarcadas:Number(f[13]), conteoBlanco:Number(f[14])};
+          historicoSinConfiguracion:!f[22], integridadSha256:String(f[20]), cantidadPreguntas:Number(f[12]), conteoMarcadas:Number(f[13]), conteoBlanco:Number(f[14])};
       }
       return {ok:true, encontrado:false, codigo:'NO_REGISTRADO_AUN'};
     }
@@ -1022,6 +1069,14 @@ function crearMotorEcre_(customEnv) {
       var vigente = validarSesionOptimizada_(ssRef, sesionToken, false);
       if (!vigente.ok) return vigente;
       if (JSON.stringify(vigente.sesion) !== JSON.stringify(ses)) return {ok:false, codigo:'ALCANCE_MODIFICADO'};
+      var evalVigente=buscarEntidad_(ssRef,'EVALUACIONES','EVALUACION_ID',evaluacionId);
+      if (!evalVigente || !evaluacionPermitidaEnSesion_(evalVigente,vigente.sesion) ||
+          String(evalVigente.AREA_CODIGO)!==String(evalFila.AREA_CODIGO) || String(evalVigente.GRADO)!==String(evalFila.GRADO) ||
+          String(evalVigente.NIVEL)!==String(evalFila.NIVEL) || String(evalVigente.ETAPA)!==String(evalFila.ETAPA) ||
+          !permiteEnLista_(listaAlcance_(evalVigente.SECCIONES_HABILITADAS),seccion))
+        return {ok:false,codigo:'EVALUACION_NO_HABILITADA'};
+      if (!bloquesPara_(evalVigente,leerTabla_(hojaBloques).rows).some(function(b){return b.revision===bloque.revision;}))
+        return {ok:false,codigo:'BLOQUE_NO_VIGENTE',mensaje:'La configuración del bloque cambió durante el envío.'};
       var shResp = ssRef.getSheetByName('RESPUESTAS');
       if (!shResp || shResp.getLastRow() < 1) {
         var errNoInit = new Error('La base ECRE aún no ha sido inicializada.');
@@ -1038,22 +1093,21 @@ function crearMotorEcre_(customEnv) {
           if (claveNorm_(prev[21] || 'REGISTRADO') !== 'REGISTRADO') continue;
 
           if (String(prev[1]).trim() === solicitudId) {
-            if (String(prev[17]) === ses.sesionId && String(prev[2]).trim() === evaluacionId &&
-                String(prev[10]).trim() === estudianteId &&
-                String(prev[20]).trim() === integridadSha256 && String(prev[16]) === jsonOriginal) {
+            if (coincideFila(prev)) {
               var reciboPrevio = {
                 sesionId: ses.sesionId,
                 registroId: String(prev[0]),
                 solicitudId: solicitudId,
                 evaluacionId: evaluacionId,
                 estudianteId: estudianteId,
-                integridadSha256: integridadSha256,
+                bloqueId:bloque.bloqueId, bloqueVersion:bloque.version, bloqueRevision:bloque.revision,
+          integridadSha256: integridadSha256,
                 fechaHoraServidor: String(prev[19]),
                 cantidadPreguntas: Number(prev[12]),
                 conteoMarcadas: Number(prev[13]),
                 conteoBlanco: Number(prev[14])
               };
-              cachePutJson_(claveSolCache, reciboPrevio, 21600);
+              if (prev[22]) cachePutJson_(claveSolCache, reciboPrevio, 21600);
               eventoAuditoriaPostLock = {
                 tipo: 'REINTENTO_IDEMPOTENTE', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
                 evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
@@ -1065,10 +1119,12 @@ function crearMotorEcre_(customEnv) {
                 idempotentReplay: true,
                 codigo: 'CONFIRMADO_PREVIAMENTE',
                 registroId: reciboPrevio.registroId,
+                historicoSinConfiguracion: !prev[22],
                 solicitudId: solicitudId,
                 evaluacionId: evaluacionId,
                 estudianteId: estudianteId,
-                integridadSha256: integridadSha256,
+                bloqueId:bloque.bloqueId, bloqueVersion:bloque.version, bloqueRevision:bloque.revision,
+          integridadSha256: String(prev[20]),
                 fechaHoraServidor: reciboPrevio.fechaHoraServidor,
                 cantidadPreguntas: reciboPrevio.cantidadPreguntas,
                 conteoMarcadas: reciboPrevio.conteoMarcadas,
@@ -1085,7 +1141,7 @@ function crearMotorEcre_(customEnv) {
             break;
           }
 
-          if (String(prev[2]).trim() === evaluacionId &&
+          if (String(prev[22] || 'GENERAL') === bloque.bloqueId && String(prev[2]).trim() === evaluacionId &&
               String(prev[10]).trim() === estudianteId) {
             cachePutJson_(claveDupCache, { registroId: String(prev[0]), solicitudId: String(prev[1]).trim() }, 21600);
             eventoAuditoriaPostLock = {
@@ -1127,7 +1183,7 @@ function crearMotorEcre_(customEnv) {
           estacion,
           tsServidor,
           integridadSha256,
-          'REGISTRADO'
+          'REGISTRADO', bloque.bloqueId, bloque.version, JSON.stringify(bloque)
         ];
 
         /* Escritura directa en fila exacta + flush + verificación física de almacenamiento */
@@ -1136,9 +1192,10 @@ function crearMotorEcre_(customEnv) {
         if (typeof env_().SpreadsheetApp.flush === 'function') env_().SpreadsheetApp.flush();
 
         var filaVerif = shResp.getLastRow() >= filaDestino
-          ? shResp.getRange(filaDestino, 1, 1, 22).getValues()[0]
+          ? shResp.getRange(filaDestino, 1, 1, 25).getValues()[0]
           : null;
         var verificado = filaVerif && String(filaVerif[16]) === jsonOriginal &&
+          String(filaVerif[22]) === bloque.bloqueId && String(filaVerif[23]) === bloque.version && String(filaVerif[24]) === JSON.stringify(bloque) &&
           String(filaVerif[2]) === evaluacionId && String(filaVerif[21]) === 'REGISTRADO' &&
           String(filaVerif[0]) === registroId &&
           String(filaVerif[1]) === solicitudId &&
@@ -1155,6 +1212,7 @@ function crearMotorEcre_(customEnv) {
           solicitudId: solicitudId,
           evaluacionId: evaluacionId,
           estudianteId: estudianteId,
+          bloqueId:bloque.bloqueId, bloqueVersion:bloque.version, bloqueRevision:bloque.revision,
           integridadSha256: integridadSha256,
           fechaHoraServidor: tsServidor,
           cantidadPreguntas: totalEsperado,
@@ -1177,6 +1235,7 @@ function crearMotorEcre_(customEnv) {
           solicitudId: solicitudId,
           evaluacionId: evaluacionId,
           estudianteId: estudianteId,
+          bloqueId:bloque.bloqueId, bloqueVersion:bloque.version, bloqueRevision:bloque.revision,
           integridadSha256: integridadSha256,
           fechaHoraServidor: tsServidor,
           cantidadPreguntas: totalEsperado,

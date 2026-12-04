@@ -1090,10 +1090,13 @@ for(const clientes of [15,35,50,70])test('Ráfaga simultánea con recuperación 
  const cola=[],confirmados=new Map(),latencias=[];
  let libre=0,reintentos=0,ocupados=0;
  const respuestas=ctx.libro.getSheetByName('RESPUESTAS');
+ const evaluacionId='EV-2026-ENT-S2-MAT';
+ for(const id of ['C1','C2'])ctx.libro.getSheetByName('BLOQUES').appendRow([id,evaluacionId,id,id,id==='C1'?1:2,5,'A,B,C,D','SI','SI','HABILITADO',1,'']);
+ const bloques=ctx.motor.validarSesionDigitacion({sesionToken}).evaluaciones.find(e=>e.evaluacionId===evaluacionId).bloques;
  for(let i=0;i<clientes;i++){
-  const id='FICT-EST-'+i;
-  ctx.libro.getSheetByName('PADRON').appendRow([id,'','Prueba','Simulada','SECUNDARIA','2','A',i+1,'ACTIVO','2026','']);
-  cola.push({t:0,i,p:{sesionToken,solicitudId:'SOL-FICT-'+i,evaluacionId:'EV-2026-ENT-S2-MAT',etapa:'ENTRADA',nivel:'SECUNDARIA',grado:'2',seccion:'A',areaCodigo:'MAT',estudianteId:id,respuestas:Array.from({length:5},(_,q)=>'ABCD'[(q+i)%4])}});
+  const id='FICT-EST-'+Math.floor(i/2),bloque=bloques[i%2];
+  if(i%2===0)ctx.libro.getSheetByName('PADRON').appendRow([id,'','Prueba','Simulada','SECUNDARIA','2','A',i+1,'ACTIVO','2026','']);
+  cola.push({t:0,i,p:{sesionToken,bloqueId:bloque.bloqueId,bloqueVersion:bloque.version,bloqueRevision:bloque.revision,solicitudId:'SOL-FICT-'+i,evaluacionId,etapa:'ENTRADA',nivel:'SECUNDARIA',grado:'2',seccion:'A',areaCodigo:'MAT',estudianteId:id,respuestas:Array.from({length:5},(_,q)=>'ABCD'[(q+i)%4])}});
  }
  // Reloj discreto: servicio de 120 ms bajo lock y espera máxima de 4500 ms.
  // Los reintentos se intercalan en la misma cola que las primeras transmisiones.
@@ -1115,7 +1118,7 @@ for(const clientes of [15,35,50,70])test('Ráfaga simultánea con recuperación 
   }
   assert.equal(r.solicitudId,e.p.solicitudId);
   const fila=respuestas._matriz.find(x=>x[0]===r.registroId);
-  assert.ok(fila);assert.equal(fila[10],e.p.estudianteId);assert.deepEqual(JSON.parse(fila[16]),e.p.respuestas);
+  assert.ok(fila);assert.equal(fila[10],e.p.estudianteId);assert.equal(fila[22],e.p.bloqueId);assert.deepEqual(JSON.parse(fila[16]),e.p.respuestas);
   confirmados.set(e.i,e.p);latencias.push(e.t);
  }
  assert.equal(confirmados.size,clientes);assert.equal(respuestas.getLastRow()-1,clientes);
@@ -1143,4 +1146,45 @@ test('Recibo caliente o frío exige autorización vigente y coincide con la carg
  ctx.motor.cerrarSesionDigitacion({adminToken,sesionId});cache.clear();
  assert.equal(ctx.motor.verificarSolicitudDigitacion(p).codigo,'SESION_CERRADA');
  assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),2);
+});
+test('Multibloque por instrumento: validación, revisión, original y unicidad independientes',async()=>{
+ const ctx=crearEntornoAppsScriptSintetico(),{sesionToken}=sembrarBaseFicticiaCompleta(ctx);
+ const sh=ctx.libro.getSheetByName('BLOQUES'), com='EV-2026-ENT-S2-COM',mat='EV-2026-ENT-S2-MAT';
+ const add=(ev,id,n,alts)=>sh.appendRow([id,ev,id,id,sh.getLastRow(),n,alts,'NO','SI','HABILITADO','1','']);
+ add(com,'Lectura',18,'A,B,C,D');add(com,'Escritura',7,'S,N');add(mat,'C1',21,'1,2');add(mat,'C2',21,'X,Y');
+ const catalog=()=>ctx.motor.validarSesionDigitacion({sesionToken}).evaluaciones;
+ const blocks=id=>catalog().find(e=>e.evaluacionId===id).bloques;
+ const prepare=(id,b)=>({sesionToken,solicitudId:'SOL-MB-'+b.bloqueId,evaluacionId:id,bloqueId:b.bloqueId,bloqueVersion:b.version,bloqueRevision:b.revision,
+  etapa:'ENTRADA',nivel:'SECUNDARIA',grado:'2',seccion:'A',areaCodigo:id===com?'COM':'MAT',estudianteId:'EST-FICT-S2A-01',respuestas:Array(b.cantidadPreguntas).fill(b.alternativas[0])});
+ const payloads=[...blocks(com).map(b=>prepare(com,b)),...blocks(mat).map(b=>prepare(mat,b))];
+ const jobs=[...payloads,{...payloads[0],solicitudId:'SOL-OTRO-EQUIPO'}];
+ const results=await Promise.all(jobs.map(p=>Promise.resolve().then(()=>ctx.motor.guardarRespuestasDigitacion(p))));
+ assert.deepEqual(results.map(r=>r.ok),[true,true,true,true,false]);assert.equal(results.at(-1).codigo,'REGISTRO_DUPLICADO');
+ const rows=ctx.libro.getSheetByName('RESPUESTAS')._matriz.slice(1);
+ assert.deepEqual(rows.map(r=>r[12]),[18,7,21,21]);
+ for(const [i,p] of payloads.entries()){
+  assert.equal(ctx.motor.verificarSolicitudDigitacion(p).bloqueId,p.bloqueId);
+  assert.deepEqual(JSON.parse(rows[i][16]),p.respuestas);assert.equal(JSON.parse(rows[i][24]).revision,p.bloqueRevision);
+ }
+ assert.equal(ctx.motor.verificarSolicitudDigitacion({...payloads[3],solicitudId:payloads[2].solicitudId}).ok,false);
+ sh._matriz[1][5]=24;sh._matriz[1][10]='2';add(com,'Oral',4,'SI,NO');
+ assert.deepEqual(blocks(com).map(b=>b.cantidadPreguntas),[24,7,4]);
+ assert.equal(ctx.motor.guardarRespuestasDigitacion(payloads[0]).codigo,'BLOQUE_NO_VIGENTE');
+ const nuevo={...prepare(com,blocks(com)[0]),estudianteId:'EST-FICT-S2A-02',solicitudId:'SOL-LECTURA-24'};
+ assert.equal(ctx.motor.guardarRespuestasDigitacion(nuevo).ok,true);assert.equal(JSON.parse(rows[0][24]).cantidadPreguntas,18);
+ assert.equal(ctx.motor.guardarRespuestasDigitacion({...nuevo,respuestas:Array(24).fill('Z')}).codigo,'ALTERNATIVA_INVALIDA');
+});
+test('Migración desde seis hojas: conserva originales, recibos antiguos y clave General',()=>{
+ const ctx=crearEntornoAppsScriptSintetico(),{sesionToken,sesionId,adminToken}=sembrarBaseFicticiaCompleta(ctx);
+ const sh=ctx.libro.getSheetByName('RESPUESTAS'),ev='EV-2026-ENT-S2-MAT',id='EST-FICT-S2A-01',resp=Array(5).fill('A');
+ ctx.hojas.delete('BLOQUES');sh._matriz[0].length=22;
+ const digest=crypto.createHash('sha256').update(JSON.stringify([ev,'A',id,resp])).digest('hex');
+ const row=['REG-OLD','SOL-LEGACY',ev,'2026','ENTRADA','SECUNDARIA','2','A','MAT','Matemática',id,'Ficticio',5,5,0,'1:A|2:A|3:A|4:A|5:A',JSON.stringify(resp),sesionId,'PC-01','2026-04-15',digest,'REGISTRADO'];
+ sh.appendRow(row);
+ for(let i=0;i<2;i++)assert.equal(ctx.motor.inicializarBase({adminToken}).ok,true);
+ assert.deepEqual(sh._matriz[1],row);assert.equal(ctx.hojas.size,7);
+ const p={sesionToken,solicitudId:'SOL-LEGACY',evaluacionId:ev,etapa:'ENTRADA',nivel:'SECUNDARIA',grado:'2',seccion:'A',areaCodigo:'MAT',estudianteId:id,respuestas:resp};
+ assert.equal(ctx.motor.verificarSolicitudDigitacion(p).registroId,'REG-OLD');
+ assert.equal(ctx.motor.guardarRespuestasDigitacion({...p,solicitudId:'SOL-SEGUNDA'}).codigo,'REGISTRO_DUPLICADO');
+ assert.deepEqual(sh._matriz[1],row);
 });

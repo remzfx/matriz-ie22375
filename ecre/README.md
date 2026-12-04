@@ -23,14 +23,15 @@ ecre/
 
 ## 2. Esquema inicial de Google Sheets (`ECRE_IE22375`)
 
-La función `ecreInicializarBase` crea y verifica de manera **idempotente** las siguientes 6 hojas sin borrar filas existentes ni duplicar encabezados:
+La función `ecreInicializarBase` crea y verifica de manera **idempotente** las siguientes 7 hojas sin borrar filas existentes ni duplicar encabezados:
 
 | Hoja | Propósito | Encabezados exactos (Fila 1 congelada) |
 | :--- | :--- | :--- |
 | `CONFIGURACION` | Parámetros generales, año académico configurable, etapas, estructura de niveles/aulas y áreas | `CLAVE`, `VALOR`, `TIPO`, `DESCRIPCION`, `ACTUALIZADO_EN`, `ACTUALIZADO_POR` |
 | `PADRON` | Padrón operativo ECRE sin exposición de DNI ni carga masiva al navegador | `ESTUDIANTE_ID`, `CODIGO_ESTUDIANTE`, `APELLIDOS`, `NOMBRES`, `NIVEL`, `GRADO`, `SECCION`, `ORDEN`, `ESTADO`, `ANIO_LECTIVO`, `ACTUALIZADO_EN` |
 | `EVALUACIONES` | Evaluaciones configurables por año, etapa, nivel, grado, secciones, área, N.° de preguntas y alternativas | `EVALUACION_ID`, `ANIO_LECTIVO`, `ETAPA`, `NIVEL`, `GRADO`, `SECCIONES_HABILITADAS`, `AREA_CODIGO`, `AREA_NOMBRE`, `CANTIDAD_PREGUNTAS`, `ALTERNATIVAS`, `PERMITE_BLANCO`, `ESTADO`, `DESCRIPCION`, `ACTUALIZADO_EN` |
-| `RESPUESTAS` | Alternativas originales sin transformar, huella SHA-256 e idempotencia por solicitud | `REGISTRO_ID`, `SOLICITUD_ID`, `EVALUACION_ID`, `ANIO_LECTIVO`, `ETAPA`, `NIVEL`, `GRADO`, `SECCION`, `AREA_CODIGO`, `AREA_NOMBRE`, `ESTUDIANTE_ID`, `ESTUDIANTE_NOMBRE`, `CANTIDAD_PREGUNTAS`, `CONTEO_MARCADAS`, `CONTEO_BLANCO`, `RESPUESTAS_CADENA`, `RESPUESTAS_JSON`, `SESION_ID`, `ESTACION`, `FECHA_HORA_SERVIDOR`, `INTEGRIDAD_SHA256`, `ESTADO_REGISTRO` |
+| `BLOQUES` | Configuración independiente del instrumento | `BLOQUE_ID`, `EVALUACION_ID`, `CODIGO_BLOQUE`, `NOMBRE_BLOQUE`, `ORDEN`, `CANTIDAD_PREGUNTAS`, `ALTERNATIVAS`, `PERMITE_BLANCO`, `OBLIGATORIO`, `ESTADO`, `VERSION`, `ACTUALIZADO_EN` |
+| `RESPUESTAS` | Alternativas originales sin transformar, huella SHA-256 e idempotencia por solicitud | `REGISTRO_ID`, `SOLICITUD_ID`, `EVALUACION_ID`, `ANIO_LECTIVO`, `ETAPA`, `NIVEL`, `GRADO`, `SECCION`, `AREA_CODIGO`, `AREA_NOMBRE`, `ESTUDIANTE_ID`, `ESTUDIANTE_NOMBRE`, `CANTIDAD_PREGUNTAS`, `CONTEO_MARCADAS`, `CONTEO_BLANCO`, `RESPUESTAS_CADENA`, `RESPUESTAS_JSON`, `SESION_ID`, `ESTACION`, `FECHA_HORA_SERVIDOR`, `INTEGRIDAD_SHA256`, `ESTADO_REGISTRO`, `BLOQUE_ID`, `BLOQUE_VERSION`, `BLOQUE_CONFIG_JSON` |
 | `SESIONES` | Autorizaciones temporales para el AIP (almacena únicamente `TOKEN_HASH` SHA-256) | `SESION_ID`, `TOKEN_HASH`, `CODIGO_PREFIJO`, `ANIO_LECTIVO`, `ETAPAS_PERMITIDAS`, `NIVELES_PERMITIDOS`, `GRADOS_PERMITIDOS`, `SECCIONES_PERMITIDAS`, `EVALUACIONES_PERMITIDAS`, `DESCRIPCION_AULA`, `ESTADO`, `CREADA_EN`, `EXPIRA_EN`, `CREADA_POR`, `CERRADA_EN` |
 | `AUDITORIA` | Bitácora inmutable de eventos administrativos, envíos, reintentos y rechazos | `EVENTO_ID`, `FECHA_HORA_SERVIDOR`, `TIPO_EVENTO`, `ACTOR_TIPO`, `SESION_ID`, `ESTACION`, `EVALUACION_ID`, `ESTUDIANTE_ID`, `SOLICITUD_ID`, `RESULTADO`, `CODIGO`, `DETALLE` |
 
@@ -56,7 +57,7 @@ La función `ecreInicializarBase` crea y verifica de manera **idempotente** las 
      Cree temporalmente una función auxiliar en el editor o ejecute desde consola del propietario `motorEcre_().configurarClaveInicialPropietario('SU_CLAVE_SEGURA_AQUI', 'OPCIONAL_SPREADSHEET_ID')`, o bien defina en **Configuración del proyecto → Propiedades del script**:
      - `ECRE_SPREADSHEET_ID`: ID del libro `ECRE_IE22375` (opcional si el script está vinculado al libro).
      - `ECRE_ADMIN_EMAILS`: correo Google del administrador propietario.
-   - Esto inicializa automáticamente las 6 hojas sin borrar datos previos.
+   - Esto inicializa automáticamente las 7 hojas sin borrar datos previos.
 
 4. **Implementar como Aplicación Web independiente:**
    - Haga clic en **Implementar → Nueva implementación → Aplicación web**.
@@ -83,3 +84,11 @@ Sirva el repositorio con cualquier servidor estático local y abra `/ecre/index.
 - Carga de claves de respuestas y calificación automática.
 - Estadísticas por niveles de logro, comparativos Entrada-Proceso-Salida y reportes institucionales.
 - Integración controlada con el padrón institucional y el panel administrativo general.
+
+### Instrumentos con bloques
+
+La inicialización administrativa agrega la hoja BLOQUES y tres columnas al final de RESPUESTAS. Las filas históricas conservan sus valores, sus SHA y su posición. Antes de habilitar digitación, verificar los encabezados de RESPUESTAS en el orden documentado. Una evaluación sin filas de configuración usa el bloque virtual reservado GENERAL y las reglas del instrumento anterior. Las filas antiguas sin identificador corresponden exclusivamente a General.
+
+Configurar una fila por bloque y evaluación, con identificador estable, nombre, orden, cantidad de preguntas (1 a 200), alternativas separadas por comas, PERMITE_BLANCO y OBLIGATORIO (SI/NO), ESTADO (HABILITADO o CERRADO) y VERSION. Al rectificar el instrumento, incrementar la versión. Un bloque cerrado conserva sus registros. Cada envío guarda una copia de la configuración y su revisión; la versión no abre una segunda oportunidad de envío para el mismo bloque y estudiante.
+
+En la demostración local, seleccionar Salida, Secundaria y Comunicación para alternar Lectura y Escritura. En Salida, Matemática ofrece dos cuadernillos. Estas cantidades pertenecen a la muestra ficticia.

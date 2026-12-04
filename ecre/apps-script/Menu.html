@@ -907,7 +907,7 @@
 
       qs('btnInicializarEsquema').addEventListener('click', async function () {
         qs('btnInicializarEsquema').disabled = true;
-        informarEstado('Verificando e inicializando de forma idempotente las 6 hojas de ECRE_IE22375…', 'warn');
+        informarEstado('Verificando e inicializando de forma idempotente las 7 hojas de ECRE_IE22375…', 'warn');
         try {
           var res = await llamarServidor('ecreInicializarBase', { adminToken: adminToken });
           if (!res || !res.ok) {

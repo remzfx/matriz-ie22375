@@ -46,7 +46,7 @@
 
     return {
       CONFIGURACION: [
-        { CLAVE: 'ESQUEMA_VERSION', VALOR: '1.0.0', TIPO: 'TEXTO', DESCRIPCION: 'Versión esquema ECRE', ACTUALIZADO_EN: ts, ACTUALIZADO_POR: 'SISTEMA_DEMO' },
+        { CLAVE: 'ESQUEMA_VERSION', VALOR: '1.2.0', TIPO: 'TEXTO', DESCRIPCION: 'Versión esquema ECRE', ACTUALIZADO_EN: ts, ACTUALIZADO_POR: 'SISTEMA_DEMO' },
         { CLAVE: 'INSTITUCION_NOMBRE', VALOR: 'I.E. N.° 22375 — Santa Rosa', TIPO: 'TEXTO', DESCRIPCION: 'Institución educativa', ACTUALIZADO_EN: ts, ACTUALIZADO_POR: 'SISTEMA_DEMO' },
         { CLAVE: 'INSTITUCION_LUGAR', VALOR: 'San José de los Molinos — Ica', TIPO: 'TEXTO', DESCRIPCION: 'Ubicación', ACTUALIZADO_EN: ts, ACTUALIZADO_POR: 'SISTEMA_DEMO' },
         { CLAVE: 'SISTEMA_TITULO', VALOR: 'ECRE', TIPO: 'TEXTO', DESCRIPCION: 'Sigla', ACTUALIZADO_EN: ts, ACTUALIZADO_POR: 'SISTEMA_DEMO' },
@@ -110,7 +110,8 @@
         { EVALUACION_ID: 'ECRE-2026-ENT-PRI-2-COM', ANIO_LECTIVO: anio, ETAPA: 'ENTRADA', NIVEL: 'PRIMARIA', GRADO: '2', SECCIONES_HABILITADAS: 'A,B', AREA_CODIGO: 'COM', AREA_NOMBRE: 'Comunicación', CANTIDAD_PREGUNTAS: 12, ALTERNATIVAS: 'A,B,C', PERMITE_BLANCO: 'SI', ESTADO: 'HABILITADA', DESCRIPCION: 'Demo Primaria 3 alternativas A-C', ACTUALIZADO_EN: ts },
         { EVALUACION_ID: 'ECRE-2026-ENT-PRI-4-MAT', ANIO_LECTIVO: anio, ETAPA: 'ENTRADA', NIVEL: 'PRIMARIA', GRADO: '4', SECCIONES_HABILITADAS: 'A,ÚNICA', AREA_CODIGO: 'MAT', AREA_NOMBRE: 'Matemática', CANTIDAD_PREGUNTAS: 18, ALTERNATIVAS: 'A,B,C,D', PERMITE_BLANCO: 'SI', ESTADO: 'HABILITADA', DESCRIPCION: 'Demo Primaria 4to', ACTUALIZADO_EN: ts },
         { EVALUACION_ID: 'ECRE-2026-PRO-SEC-2-MAT', ANIO_LECTIVO: anio, ETAPA: 'PROCESO', NIVEL: 'SECUNDARIA', GRADO: '2', SECCIONES_HABILITADAS: 'A,B', AREA_CODIGO: 'MAT', AREA_NOMBRE: 'Matemática', CANTIDAD_PREGUNTAS: 20, ALTERNATIVAS: 'A,B,C,D', PERMITE_BLANCO: 'SI', ESTADO: 'HABILITADA', DESCRIPCION: 'Proceso Seguimiento', ACTUALIZADO_EN: ts },
-        { EVALUACION_ID: 'ECRE-2026-SAL-SEC-2-MAT', ANIO_LECTIVO: anio, ETAPA: 'SALIDA', NIVEL: 'SECUNDARIA', GRADO: '2', SECCIONES_HABILITADAS: 'A,B', AREA_CODIGO: 'MAT', AREA_NOMBRE: 'Matemática', CANTIDAD_PREGUNTAS: 20, ALTERNATIVAS: 'A,B,C,D', PERMITE_BLANCO: 'SI', ESTADO: 'HABILITADA', DESCRIPCION: 'Salida Final', ACTUALIZADO_EN: ts }
+        { EVALUACION_ID: 'ECRE-2026-SAL-SEC-2-MAT', ANIO_LECTIVO: anio, ETAPA: 'SALIDA', NIVEL: 'SECUNDARIA', GRADO: '2', SECCIONES_HABILITADAS: 'A,B', AREA_CODIGO: 'MAT', AREA_NOMBRE: 'Matemática', CANTIDAD_PREGUNTAS: 20, ALTERNATIVAS: 'A,B,C,D', PERMITE_BLANCO: 'SI', ESTADO: 'HABILITADA', DESCRIPCION: 'Salida Final', ACTUALIZADO_EN: ts },
+        { EVALUACION_ID: 'ECRE-2026-SAL-SEC-2-COM', ANIO_LECTIVO: anio, ETAPA: 'SALIDA', NIVEL: 'SECUNDARIA', GRADO: '2', SECCIONES_HABILITADAS: 'A,B', AREA_CODIGO: 'COM', AREA_NOMBRE: 'Comunicación', CANTIDAD_PREGUNTAS: 20, ALTERNATIVAS: 'A,B,C,D', PERMITE_BLANCO: 'SI', ESTADO: 'HABILITADA', DESCRIPCION: 'Salida Final', ACTUALIZADO_EN: ts }
       ],
       RESPUESTAS: [],
       SESIONES: [
@@ -154,7 +155,14 @@
   function leerBaseDemo() {
     try {
       var guardado = localStorage.getItem(DEMO_STORAGE_KEY);
-      if (guardado) return JSON.parse(guardado);
+      if (guardado) {
+        var existente=JSON.parse(guardado);
+        var id='ECRE-2026-SAL-SEC-2-COM';
+        if (!existente.EVALUACIONES.some(function(e){return e.EVALUACION_ID===id;})) {
+          existente.EVALUACIONES.push(crearEstadoInicialDemo().EVALUACIONES.find(function(e){return e.EVALUACION_ID===id;}));
+        }
+        return existente;
+      }
     } catch (_) {}
     var inicial = crearEstadoInicialDemo();
     guardarBaseDemo(inicial);
@@ -162,7 +170,7 @@
   }
 
   function guardarBaseDemo(db) {
-    try { localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(db)); } catch (_) {}
+    localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(db));
   }
 
   function cfgMapa(db) {
@@ -203,6 +211,17 @@
 
   function verificarAdminDemo(token) {
     return token && String(token).indexOf('DEMO-ADM-TOKEN-') === 0;
+  }
+
+  function bloquesDemo(ev) {
+    var modelos = {
+      'ECRE-2026-SAL-SEC-2-MAT':[['C1','Cuadernillo 1',21],['C2','Cuadernillo 2',21]],
+      'ECRE-2026-SAL-SEC-2-COM':[['LEC','Lectura',18],['ESC','Escritura',7]]
+    };
+    return (modelos[ev.EVALUACION_ID] || [['GENERAL','General',ev.CANTIDAD_PREGUNTAS]]).map(function(r){
+      return {bloqueId:r[0],nombre:r[1],cantidadPreguntas:r[2],alternativas:r[0]==='ESC'?['S','N']:ev.ALTERNATIVAS.split(','),
+        permiteBlanco:ev.PERMITE_BLANCO!=='NO',version:'1',revision:'demo-'+r.join('-')};
+    });
   }
 
   function validarSesionDemo(db, sesionToken) {
@@ -268,7 +287,7 @@
       return {
         ok: true,
         inicializada: true,
-        esquemaVersion: cfg.ESQUEMA_VERSION || '1.0.0',
+        esquemaVersion: cfg.ESQUEMA_VERSION || '1.2.0',
         institucion: {
           nombre: cfg.INSTITUCION_NOMBRE,
           lugar: cfg.INSTITUCION_LUGAR,
@@ -300,9 +319,9 @@
       guardarBaseDemo(db);
       return {
         ok: true,
-        esquemaVersion: '1.0.0',
+        esquemaVersion: '1.2.0',
         hojasCreadas: [],
-        hojasVerificadas: ['CONFIGURACION', 'PADRON', 'EVALUACIONES', 'RESPUESTAS', 'SESIONES', 'AUDITORIA'],
+        hojasVerificadas: ['CONFIGURACION', 'PADRON', 'EVALUACIONES', 'BLOQUES', 'RESPUESTAS', 'SESIONES', 'AUDITORIA'],
         columnasAgregadas: [],
         clavesInsertadas: 0,
         fechaHoraServidor: isoDemo()
@@ -420,6 +439,7 @@
           seccionesHabilitadas: listaAlcance(ev.SECCIONES_HABILITADAS).filter(function (s) { return s === '*' || permitido(secsSes, s); }),
           areaCodigo: ev.AREA_CODIGO,
           areaNombre: ev.AREA_NOMBRE,
+          bloques:bloquesDemo(ev),
           cantidadPreguntas: Number(ev.CANTIDAD_PREGUNTAS),
           alternativas: String(ev.ALTERNATIVAS).split(','),
           permiteBlanco: ev.PERMITE_BLANCO !== 'NO'
@@ -484,9 +504,9 @@
       if (!ses.ok) return ses;
       var fila = db.RESPUESTAS.find(function(r){return r.SOLICITUD_ID === p.solicitudId;});
       if (!fila) return {ok:true, encontrado:false};
-      if (fila.SESION_ID !== ses.fila.SESION_ID || fila.INTEGRIDAD_SHA256 !== sha256SimpleDemo(JSON.stringify([p.evaluacionId,p.seccion,p.estudianteId,p.respuestas])))
+      if (fila.SESION_ID !== ses.fila.SESION_ID || fila.INTEGRIDAD_SHA256 !== sha256SimpleDemo(JSON.stringify([p.evaluacionId,p.bloqueId,p.bloqueVersion,p.bloqueRevision,p.seccion,p.estudianteId,p.respuestas])))
         return {ok:false,codigo:'SOLICITUD_CONFLICTO'};
-      return {ok:true,encontrado:true,registroId:fila.REGISTRO_ID,solicitudId:p.solicitudId,evaluacionId:p.evaluacionId,
+      return {ok:true,encontrado:true,registroId:fila.REGISTRO_ID,bloqueId:fila.BLOQUE_ID,bloqueVersion:fila.BLOQUE_VERSION,bloqueRevision:fila.BLOQUE_REVISION,solicitudId:p.solicitudId,evaluacionId:p.evaluacionId,
         estudianteId:p.estudianteId,fechaHoraServidor:fila.FECHA_HORA_SERVIDOR};
     },
     ecreGuardarRespuestasDigitacion: function (p) {
@@ -518,11 +538,13 @@
       var ev = db.EVALUACIONES.find(function (x) { return x.EVALUACION_ID === p.evaluacionId && x.ESTADO === 'HABILITADA'; });
       if (!ev) return { ok: false, codigo: 'EVALUACION_NO_HABILITADA', mensaje: 'La evaluación seleccionada no está habilitada.' };
 
+      var bloque=bloquesDemo(ev).find(function(b){return b.bloqueId===(p.bloqueId||'GENERAL');});
+      if (!bloque || (p.bloqueId && (p.bloqueVersion!==bloque.version || p.bloqueRevision!==bloque.revision))) return {ok:false,codigo:'BLOQUE_NO_VIGENTE'};
       var respuestas = Array.isArray(p.respuestas) ? p.respuestas : [];
-      if (respuestas.length !== Number(ev.CANTIDAD_PREGUNTAS)) {
+      if (respuestas.length !== bloque.cantidadPreguntas) {
         return { ok: false, codigo: 'CANTIDAD_PREGUNTAS_INVALIDA', mensaje: 'Cantidad de respuestas no coincide con la evaluación.' };
       }
-      var alts = String(ev.ALTERNATIVAS).split(',');
+      var alts = bloque.alternativas;
       var marcadas = 0;
       var blanco = 0;
       for (var i = 0; i < respuestas.length; i++) {
@@ -539,7 +561,7 @@
       });
       if (!est) return { ok: false, codigo: 'ESTUDIANTE_INVALIDO', mensaje: 'El estudiante no corresponde al aula seleccionada.' };
 
-      var integridad = sha256SimpleDemo(JSON.stringify([p.evaluacionId, seccion, p.estudianteId, respuestas]));
+      var integridad = sha256SimpleDemo(JSON.stringify([p.evaluacionId,bloque.bloqueId,bloque.version,bloque.revision,seccion,p.estudianteId,respuestas]));
 
       for (var k = 0; k < db.RESPUESTAS.length; k++) {
         var prev = db.RESPUESTAS[k];
@@ -549,7 +571,7 @@
               ok: true,
               idempotentReplay: true,
               codigo: 'CONFIRMADO_PREVIAMENTE',
-              registroId: prev.REGISTRO_ID,
+              registroId: prev.REGISTRO_ID,bloqueId:bloque.bloqueId,bloqueVersion:bloque.version,bloqueRevision:bloque.revision,
               solicitudId: p.solicitudId,
               evaluacionId: prev.EVALUACION_ID,
               estudianteId: prev.ESTUDIANTE_ID,
@@ -561,7 +583,7 @@
           }
           return { ok: false, codigo: 'SOLICITUD_CONFLICTO', mensaje: 'Conflicto de solicitudId.' };
         }
-        if (prev.EVALUACION_ID === p.evaluacionId && prev.ESTUDIANTE_ID === p.estudianteId) {
+        if ((prev.BLOQUE_ID||'GENERAL')===bloque.bloqueId && prev.EVALUACION_ID === p.evaluacionId && prev.ESTUDIANTE_ID === p.estudianteId) {
           auditarDemo(db, {
             tipo: 'DUPLICADO_RECHAZADO', sesionId: ses.SESION_ID, estacion: p.estacion,
             evaluacionId: p.evaluacionId, estudianteId: p.estudianteId, solicitudId: p.solicitudId,
@@ -600,7 +622,7 @@
         SESION_ID: ses.SESION_ID,
         ESTACION: p.estacion || 'PC-DEMO',
         FECHA_HORA_SERVIDOR: ts,
-        INTEGRIDAD_SHA256: integridad,
+        INTEGRIDAD_SHA256: integridad,BLOQUE_ID:bloque.bloqueId,BLOQUE_VERSION:bloque.version,BLOQUE_REVISION:bloque.revision,BLOQUE_CONFIG_JSON:JSON.stringify(bloque),
         ESTADO_REGISTRO: 'REGISTRADO'
       });
       auditarDemo(db, {
@@ -614,7 +636,7 @@
         ok: true,
         idempotentReplay: false,
         codigo: 'ALMACENADO',
-        registroId: regId,
+        registroId: regId,bloqueId:bloque.bloqueId,bloqueVersion:bloque.version,bloqueRevision:bloque.revision,
         solicitudId: p.solicitudId,
         evaluacionId: p.evaluacionId,
         estudianteId: p.estudianteId,

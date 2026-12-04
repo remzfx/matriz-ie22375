@@ -511,7 +511,8 @@
       <section class="card" aria-label="Contexto de evaluación y estudiante">
         <div class="selectors-grid">
           <div class="field">
-            <label for="selEtapa">Etapa</label>
+            <label for="anioSesion">Año escolar</label><input id="anioSesion" readonly>
+          </div><div class="field"><label for="selEtapa">Etapa</label>
             <select id="selEtapa"></select>
           </div>
           <div class="field">
@@ -531,7 +532,8 @@
             <select id="selSeccion"></select>
           </div>
           <div class="field">
-            <label for="selEstacion">Estación</label>
+            <label for="selBloque">Bloque</label><select id="selBloque"></select>
+          </div><div class="field"><label for="selEstacion">Estación</label>
             <select id="selEstacion">
               <option value="PC-01">PC-01</option>
             </select>
@@ -757,6 +759,7 @@
             seccion: estado.seccion,
             areaCodigo: estado.areaCodigo,
             evaluacionId: estado.evaluacion.evaluacionId,
+            bloqueId:estado.evaluacion.bloqueId, bloqueVersion:estado.evaluacion.version, bloqueRevision:estado.evaluacion.revision,
             estudianteId: qs('selEstudiante').value || estado.estudianteId || '',
             respuestas: estado.respuestas.slice(),
             envioIncierto: Boolean(estado.envioIncierto),
@@ -910,7 +913,8 @@
       }
 
       function protegerCambioContexto(descripcion, continuarFn, revertirFn) {
-        if (estado.guardando) {
+        if (estado.guardando || estado.envioIncierto) {
+          if (estado.envioIncierto) mostrarAlerta('Verifique primero el envío pendiente.', 'warn');
           if (typeof revertirFn === 'function') revertirFn();
           return;
         }
@@ -974,29 +978,9 @@
         });
         estado.nivel = llenarSelect(qs('selNivel'), nivelesDisp, (prefOverrides && prefOverrides.nivel) || estado.nivel);
 
-        var defNivel = (cat.niveles && cat.niveles[estado.nivel]) || { grados: [] };
-        var gradosDisp = (defNivel.grados || []).filter(function (g) {
-          return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: estado.nivel, grado: g.grado }).length > 0;
-        }).map(function (g) {
-          return { value: g.grado, label: g.etiqueta };
-        });
-        var gradoPrev = (prefOverrides && prefOverrides.grado) || (conservarAulaSiPosible ? estado.grado : '');
-        estado.grado = llenarSelect(qs('selGrado'), gradosDisp, gradoPrev);
-
-        var objGrado = (defNivel.grados || []).find(function (g) { return g.grado === estado.grado; }) || { secciones: [] };
-        var seccionesDisp = (objGrado.secciones || []).filter(function (sec) {
-          return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: estado.nivel, grado: estado.grado, seccion: sec }).length > 0;
-        }).map(function (sec) {
-          return { value: sec, label: sec === 'ÚNICA' ? 'Sección Única' : ('Sección ' + sec) };
-        });
-        var secPrev = (prefOverrides && prefOverrides.seccion) || (conservarAulaSiPosible ? estado.seccion : '');
-        estado.seccion = llenarSelect(qs('selSeccion'), seccionesDisp, secPrev);
-
         var evalsAula = evaluacionesCoincidentes({
           etapa: estado.etapa,
-          nivel: estado.nivel,
-          grado: estado.grado,
-          seccion: estado.seccion
+          nivel: estado.nivel
         });
         var areasVistas = {};
         var areasDisp = [];
@@ -1008,6 +992,24 @@
         });
         estado.areaCodigo = llenarSelect(qs('selArea'), areasDisp, (prefOverrides && prefOverrides.areaCodigo) || estado.areaCodigo);
 
+        var defNivel = (cat.niveles && cat.niveles[estado.nivel]) || { grados: [] };
+        var gradosDisp = (defNivel.grados || []).filter(function (g) {
+          return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: estado.nivel, areaCodigo:estado.areaCodigo, grado: g.grado }).length > 0;
+        }).map(function (g) {
+          return { value: g.grado, label: g.etiqueta };
+        });
+        var gradoPrev = (prefOverrides && prefOverrides.grado) || (conservarAulaSiPosible ? estado.grado : '');
+        estado.grado = llenarSelect(qs('selGrado'), gradosDisp, gradoPrev);
+
+        var objGrado = (defNivel.grados || []).find(function (g) { return g.grado === estado.grado; }) || { secciones: [] };
+        var seccionesDisp = (objGrado.secciones || []).filter(function (sec) {
+          return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: estado.nivel, areaCodigo:estado.areaCodigo, grado: estado.grado, seccion: sec }).length > 0;
+        }).map(function (sec) {
+          return { value: sec, label: sec === 'ÚNICA' ? 'Sección Única' : ('Sección ' + sec) };
+        });
+        var secPrev = (prefOverrides && prefOverrides.seccion) || (conservarAulaSiPosible ? estado.seccion : '');
+        estado.seccion = llenarSelect(qs('selSeccion'), seccionesDisp, secPrev);
+
         var evActiva = evaluacionesCoincidentes({
           etapa: estado.etapa,
           nivel: estado.nivel,
@@ -1016,11 +1018,16 @@
           areaCodigo: estado.areaCodigo
         })[0] || null;
 
-        aplicarEvaluacionActiva(evActiva);
+        aplicarEvaluacionActiva(evActiva, prefOverrides && prefOverrides.bloqueId);
         await cargarEstudiantesAula();
       }
 
-      function aplicarEvaluacionActiva(ev) {
+      function aplicarEvaluacionActiva(ev, preferido) {
+        estado.instrumento = ev;
+        var bloques = ev && ev.bloques || [];
+        var id = llenarSelect(qs('selBloque'), bloques.map(function(b){return {value:b.bloqueId,label:b.nombre+' · '+b.cantidadPreguntas+' preguntas'};}), preferido);
+        var bloque = bloques.find(function(b){return b.bloqueId===id;});
+        ev = bloque ? Object.assign({}, ev, bloque) : null;
         estado.evaluacion = ev;
         var resumenEl = qs('resumenEvaluacionActiva');
         if (!ev) {
@@ -1324,7 +1331,7 @@
           return;
         }
         /* Prevención local inmediata de doble envío ya confirmado en esta estación */
-        var claveDupLocal = estado.evaluacion.evaluacionId + '|' + estId;
+        var claveDupLocal = JSON.stringify([estado.evaluacion.evaluacionId,estado.evaluacion.bloqueId,estId]);
         if (estado.enviadosEnEstacion[claveDupLocal]) {
           mostrarAlerta(
             'Este estudiante ya fue registrado y confirmado desde este equipo (' + estado.enviadosEnEstacion[claveDupLocal] + '). Seleccione el siguiente estudiante.',
@@ -1350,6 +1357,7 @@
         var lineas = [
           'Estudiante: ' + nombreEst,
           'Evaluación: ' + estado.etapa + ' · ' + (qs('selNivel').options[qs('selNivel').selectedIndex] || {}).text + ' · ' + estado.grado + '.° ' + estado.seccion + ' · ' + estado.evaluacion.areaNombre,
+          'Bloque: ' + estado.evaluacion.nombre + ' · Versión ' + estado.evaluacion.version,
           'Resumen: ' + c.total + ' preguntas (' + c.marcadas + ' con alternativa, ' + c.blanco + ' explícitamente en blanco)'
         ];
         lineas.forEach(function (txt) {
@@ -1388,6 +1396,7 @@
           typeof res.fechaHoraServidor === 'string' &&
           res.fechaHoraServidor.trim().length > 0 &&
           res.solicitudId === payloadEsperado.solicitudId &&
+          res.bloqueId === payloadEsperado.bloqueId && res.bloqueVersion === payloadEsperado.bloqueVersion && res.bloqueRevision === payloadEsperado.bloqueRevision &&
           res.evaluacionId === payloadEsperado.evaluacionId &&
           res.estudianteId === payloadEsperado.estudianteId
         );
@@ -1396,7 +1405,7 @@
       function finalizarAlmacenamientoConfirmado(res, estId) {
         var estObj = estado.estudiantes.find(function (x) { return x.estudianteId === estId; });
         var nombreGuardado = estObj ? estObj.nombreCompleto : estId;
-        var claveConfirmada = estado.evaluacion.evaluacionId + '|' + estId;
+        var claveConfirmada = JSON.stringify([estado.evaluacion.evaluacionId,estado.evaluacion.bloqueId,estId]);
         estado.enviadosEnEstacion[claveConfirmada] = res.registroId;
 
         estado.registradosEstacion++;
@@ -1417,7 +1426,7 @@
         var sufijoRec = res.idempotentReplay ? ' (confirmación recuperada sin duplicar registro)' : '';
         mostrarExito(
           'Examen almacenado correctamente para ' + nombreGuardado +
-          ' · Registro: ' + res.registroId + sufijoRec +
+          ' · Bloque: ' + estado.evaluacion.nombre + ' · Registro: ' + res.registroId + sufijoRec +
           ' · Servidor: ' + res.fechaHoraServidor +
           '. Formulario listo para el siguiente estudiante de la misma aula.'
         );
@@ -1442,6 +1451,7 @@
           sesionToken: estado.sesionToken,
           solicitudId: estado.solicitudId,
           evaluacionId: estado.evaluacion.evaluacionId,
+            bloqueId:estado.evaluacion.bloqueId, bloqueVersion:estado.evaluacion.version, bloqueRevision:estado.evaluacion.revision,
           etapa: estado.etapa,
           nivel: estado.nivel,
           grado: estado.grado,
@@ -1570,12 +1580,13 @@
           nivel: borrador.nivel,
           grado: borrador.grado,
           seccion: borrador.seccion,
+          bloqueId: borrador.bloqueId || 'GENERAL',
           areaCodigo: borrador.areaCodigo
         });
 
         var mismoContexto = ['etapa','nivel','grado','seccion','areaCodigo'].every(function(k){ return estado[k] === borrador[k]; });
         var alumnoVigente = !borrador.estudianteId || estado.estudiantes.some(function(e){return e.estudianteId === borrador.estudianteId;});
-        if (!mismoContexto || !alumnoVigente || !estado.evaluacion || estado.evaluacion.evaluacionId !== borrador.evaluacionId ||
+        if (!mismoContexto || !alumnoVigente || !estado.evaluacion || estado.evaluacion.evaluacionId !== borrador.evaluacionId || estado.evaluacion.bloqueId !== (borrador.bloqueId || 'GENERAL') || (borrador.bloqueId && estado.evaluacion.revision !== borrador.bloqueRevision) ||
             !Array.isArray(borrador.respuestas) || borrador.respuestas.length !== estado.evaluacion.cantidadPreguntas) {
           qs('vistaFormulario').classList.add('hidden');
           qs('vistaIngresoSesion').classList.remove('hidden');
@@ -1630,6 +1641,7 @@
             (res.sesion.descripcionAula || 'Aula de Innovación') + ' · Sesión ' + res.sesion.sesionId + ' (vigente hasta ' + res.sesion.expiraEn + ')';
           qs('chipConexionRed').classList.remove('hidden');
           actualizarEstadoRedUI();
+          qs('anioSesion').value=res.sesion.anioLectivo;
           qs('chipAnio').textContent = 'Año ' + res.sesion.anioLectivo;
           qs('chipAnio').classList.remove('hidden');
           qs('chipContadorEstacion').classList.remove('hidden');
@@ -1710,14 +1722,7 @@
           'cambiar de área evaluada',
           function () {
             estado.areaCodigo = nuevo;
-            var ev = evaluacionesCoincidentes({
-              etapa: estado.etapa,
-              nivel: estado.nivel,
-              grado: estado.grado,
-              seccion: estado.seccion,
-              areaCodigo: nuevo
-            })[0] || null;
-            aplicarEvaluacionActiva(ev);
+            sincronizarSelectoresCascada(estado.etapa,true,null);
           },
           function () { qs('selArea').value = ant; }
         );
@@ -1727,6 +1732,10 @@
         sessionStorage.setItem(STORAGE_ESTACION, qs('selEstacion').value);
       });
 
+      qs('selBloque').addEventListener('change',function(){
+        var next=qs('selBloque').value,prev=estado.evaluacion && estado.evaluacion.bloqueId;
+        protegerCambioContexto('cambiar de bloque',function(){aplicarEvaluacionActiva(estado.instrumento,next);},function(){qs('selBloque').value=prev;});
+      });
       qs('selEstudiante').addEventListener('change', function () {
         if (estado.guardando) {
           qs('selEstudiante').value = estado.estudianteId;
@@ -1737,7 +1746,15 @@
           mostrarAlerta('Primero resuelva el envío pendiente de recuperación antes de cambiar de estudiante.', 'warn');
           return;
         }
-        estado.estudianteId = qs('selEstudiante').value;
+        var nuevo=qs('selEstudiante').value, anterior=estado.estudianteId;
+        if (anterior && nuevo!==anterior && tieneRespuestasSinGuardar()) {
+          protegerCambioContexto('cambiar de estudiante',function(){
+            aplicarEvaluacionActiva(estado.instrumento,estado.evaluacion.bloqueId);
+            estado.estudianteId=nuevo;qs('selEstudiante').value=nuevo;
+          },function(){qs('selEstudiante').value=anterior;});
+          return;
+        }
+        estado.estudianteId = nuevo;
         mostrarExito('');
         mostrarAlerta('');
         guardarBorradorTemporal();
