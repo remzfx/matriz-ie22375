@@ -1,0 +1,85 @@
+# ECRE 1.0 — Fase Inicial · I.E. N.° 22375 “Santa Rosa”
+
+Módulo institucional independiente para la **Evaluación Censal Regional de Estudiantes (ECRE)**, diseñado para operar en las **15 computadoras del Aula de Innovación Pedagógica (AIP)** y en digitación consecutiva por lote sin acoplarse ni modificar el backend académico en producción (`Notas 2.0`, `AIP`, `Votación Escolar` ni `EstudiantesBase`).
+
+---
+
+## 1. Estructura de archivos del módulo
+
+```text
+ecre/
+├── README.md                     # Guía de arquitectura, esquema e instalación paso a paso
+├── index.html                    # Portal local de demostración con visor de hojas sintéticas
+├── apps-script/                  # Proyecto independiente Google Apps Script (listo para copiar o clasp)
+│   ├── appsscript.json           # Manifiesto V8 (America/Lima, permisos mínimos)
+│   ├── Codigo.gs                 # Backend completo: esquema idempotente, sesiones, LockService y validación
+│   ├── Menu.html                 # Interfaz administrativa separada (Menú Principal ECRE)
+│   └── Digitacion.html           # Interfaz independiente de digitación rápida (teclado y mouse)
+└── demo/
+    └── ecre-demo-bridge.js       # Adaptador sintético local (?demo=1), desactivado en dominios Google
+```
+
+---
+
+## 2. Esquema inicial de Google Sheets (`ECRE_IE22375`)
+
+La función `ecreInicializarBase` crea y verifica de manera **idempotente** las siguientes 6 hojas sin borrar filas existentes ni duplicar encabezados:
+
+| Hoja | Propósito | Encabezados exactos (Fila 1 congelada) |
+| :--- | :--- | :--- |
+| `CONFIGURACION` | Parámetros generales, año académico configurable, etapas, estructura de niveles/aulas y áreas | `CLAVE`, `VALOR`, `TIPO`, `DESCRIPCION`, `ACTUALIZADO_EN`, `ACTUALIZADO_POR` |
+| `PADRON` | Padrón operativo ECRE sin exposición de DNI ni carga masiva al navegador | `ESTUDIANTE_ID`, `CODIGO_ESTUDIANTE`, `APELLIDOS`, `NOMBRES`, `NIVEL`, `GRADO`, `SECCION`, `ORDEN`, `ESTADO`, `ANIO_LECTIVO`, `ACTUALIZADO_EN` |
+| `EVALUACIONES` | Evaluaciones configurables por año, etapa, nivel, grado, secciones, área, N.° de preguntas y alternativas | `EVALUACION_ID`, `ANIO_LECTIVO`, `ETAPA`, `NIVEL`, `GRADO`, `SECCIONES_HABILITADAS`, `AREA_CODIGO`, `AREA_NOMBRE`, `CANTIDAD_PREGUNTAS`, `ALTERNATIVAS`, `PERMITE_BLANCO`, `ESTADO`, `DESCRIPCION`, `ACTUALIZADO_EN` |
+| `RESPUESTAS` | Alternativas originales sin transformar, huella SHA-256 e idempotencia por solicitud | `REGISTRO_ID`, `SOLICITUD_ID`, `EVALUACION_ID`, `ANIO_LECTIVO`, `ETAPA`, `NIVEL`, `GRADO`, `SECCION`, `AREA_CODIGO`, `AREA_NOMBRE`, `ESTUDIANTE_ID`, `ESTUDIANTE_NOMBRE`, `CANTIDAD_PREGUNTAS`, `CONTEO_MARCADAS`, `CONTEO_BLANCO`, `RESPUESTAS_CADENA`, `RESPUESTAS_JSON`, `SESION_ID`, `ESTACION`, `FECHA_HORA_SERVIDOR`, `INTEGRIDAD_SHA256`, `ESTADO_REGISTRO` |
+| `SESIONES` | Autorizaciones temporales para el AIP (almacena únicamente `TOKEN_HASH` SHA-256) | `SESION_ID`, `TOKEN_HASH`, `CODIGO_PREFIJO`, `ANIO_LECTIVO`, `ETAPAS_PERMITIDAS`, `NIVELES_PERMITIDOS`, `GRADOS_PERMITIDOS`, `SECCIONES_PERMITIDAS`, `EVALUACIONES_PERMITIDAS`, `DESCRIPCION_AULA`, `ESTADO`, `CREADA_EN`, `EXPIRA_EN`, `CREADA_POR`, `CERRADA_EN` |
+| `AUDITORIA` | Bitácora inmutable de eventos administrativos, envíos, reintentos y rechazos | `EVENTO_ID`, `FECHA_HORA_SERVIDOR`, `TIPO_EVENTO`, `ACTOR_TIPO`, `SESION_ID`, `ESTACION`, `EVALUACION_ID`, `ESTUDIANTE_ID`, `SOLICITUD_ID`, `RESULTADO`, `CODIGO`, `DETALLE` |
+
+---
+
+## 3. Instrucciones de instalación posterior (Google Sheets + Apps Script privado)
+
+> **Importante:** Durante esta Fase Inicial no se ha creado ningún recurso en la nube institucional ni se almacenan IDs privados o credenciales en GitHub. Cuando se apruebe su puesta en marcha:
+
+1. **Crear el libro privado en Google Drive:**
+   - Cree una nueva Hoja de cálculo de Google denominada `ECRE_IE22375` con acceso restringido únicamente a la cuenta institucional administradora.
+   - Copie el `Spreadsheet ID` de la barra de direcciones (o abra **Extensiones → Apps Script** directamente desde `ECRE_IE22375`).
+
+2. **Cargar los archivos del proyecto Apps Script:**
+   - En el editor de Google Apps Script:
+     - Reemplace el contenido de `Código.gs` con `ecre/apps-script/Codigo.gs` (`Ctrl+A` → pegar → guardar).
+     - Cree un archivo HTML llamado exactamente `Menu` (`Menu.html`) y pegue el contenido de `ecre/apps-script/Menu.html`.
+     - Cree un archivo HTML llamado exactamente `Digitacion` (`Digitacion.html`) y pegue el contenido de `ecre/apps-script/Digitacion.html`.
+     - En **Configuración del proyecto (⚙️)** marque *«Mostrar el archivo de manifiesto "appsscript.json" en el editor»* y copie `ecre/apps-script/appsscript.json`.
+
+3. **Configurar credenciales administrativas privadas (fuera de GitHub):**
+   - Opción recomendada desde el editor de Apps Script (una sola vez por el propietario):
+     Cree temporalmente una función auxiliar en el editor o ejecute desde consola del propietario `motorEcre_().configurarClaveInicialPropietario('SU_CLAVE_SEGURA_AQUI', 'OPCIONAL_SPREADSHEET_ID')`, o bien defina en **Configuración del proyecto → Propiedades del script**:
+     - `ECRE_SPREADSHEET_ID`: ID del libro `ECRE_IE22375` (opcional si el script está vinculado al libro).
+     - `ECRE_ADMIN_EMAILS`: correo Google del administrador propietario.
+   - Esto inicializa automáticamente las 6 hojas sin borrar datos previos.
+
+4. **Implementar como Aplicación Web independiente:**
+   - Haga clic en **Implementar → Nueva implementación → Aplicación web**.
+   - **Ejecutar como:** *Yo (propietario del proyecto)*.
+   - **Quién tiene acceso:** *Cualquier usuario* (para que las 15 PC del AIP no requieran cuentas Google individuales; el acceso real queda gobernado en el servidor por los códigos temporales de la hoja `SESIONES`).
+   - Rutas disponibles:
+     - `https://script.google.com/macros/s/<ID>/exec` → **Formulario de Digitación** (vista por defecto para AIP).
+     - `https://script.google.com/macros/s/<ID>/exec?vista=menu` → **Menú Principal ECRE** (protegido por autenticación administrativa en servidor).
+
+---
+
+## 4. Ejecución del entorno local de demostración (datos ficticios)
+
+Sirva el repositorio con cualquier servidor estático local y abra `/ecre/index.html`:
+
+- **Clave administrativa sintética (Menú Principal Demo):** `DEMO-ECRE-22375`
+- **Código de sesión temporal sintética (Digitación Demo):** `ECRE-DEMO01-AIP15`
+
+---
+
+## 5. Alcance pendiente para entregas posteriores
+
+- Transformador oficial para formatos Excel DRE / UGEL.
+- Carga de claves de respuestas y calificación automática.
+- Estadísticas por niveles de logro, comparativos Entrada-Proceso-Salida y reportes institucionales.
+- Integración controlada con el padrón institucional y el panel administrativo general.

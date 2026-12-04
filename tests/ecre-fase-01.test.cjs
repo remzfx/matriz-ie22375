@@ -1,0 +1,1075 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const { ECRE_ESQUEMA, crearMotorEcre } = require('../ecre/apps-script/Codigo.gs');
+
+/* =========================================================================
+ * Doble sintético en memoria de Google Sheets / Apps Script (100 % ficticio)
+ * ========================================================================= */
+function crearEntornoAppsScriptSintetico(opciones = {}) {
+  let relojMs = opciones.ahoraInicialMs || Date.parse('2026-04-15T09:00:00-05:00');
+  let bloqueado = false;
+  let fallarEscrituraRespuestas = false;
+  let contadorFlush = 0;
+
+  const propiedades = new Map(Object.entries(opciones.propiedades || {}));
+  const hojas = new Map();
+
+  function crearHoja(nombre) {
+    const matriz = [];
+    let filasCongeladas = 0;
+    const sh = {
+      getName: () => nombre,
+      getLastRow: () => matriz.length,
+      getLastColumn: () => matriz.reduce((max, f) => Math.max(max, f.length), 0),
+      setFrozenRows: (n) => { filasCongeladas = n; },
+      getFrozenRows: () => filasCongeladas,
+      appendRow: (fila) => {
+        if (nombre === 'RESPUESTAS' && fallarEscrituraRespuestas) {
+          throw new Error('Fallo sintético de escritura en Google Sheets');
+        }
+        matriz.push(fila.map(v => (v === undefined ? '' : v)));
+      },
+      getRange: (row, col, numRows = 1, numCols = 1) => ({
+        getValues: () => {
+          const out = [];
+          for (let r = 0; r < numRows; r++) {
+            const filaOrig = matriz[row - 1 + r] || [];
+            const sub = [];
+            for (let c = 0; c < numCols; c++) {
+              sub.push(filaOrig[col - 1 + c] === undefined ? '' : filaOrig[col - 1 + c]);
+            }
+            out.push(sub);
+          }
+          return out;
+        },
+        setValues: (vals) => {
+          for (let r = 0; r < numRows; r++) {
+            const idxFila = row - 1 + r;
+            while (matriz.length <= idxFila) matriz.push([]);
+            for (let c = 0; c < numCols; c++) {
+              matriz[idxFila][col - 1 + c] = vals[r][c];
+            }
+          }
+        },
+        setValue: (val) => {
+          while (matriz.length < row) matriz.push([]);
+          matriz[row - 1][col - 1] = val;
+        },
+        setFontWeight: () => {}
+      }),
+      _matriz: matriz
+    };
+    hojas.set(nombre, sh);
+    return sh;
+  }
+
+  const libro = {
+    getSheetByName: (n) => hojas.get(n) || null,
+    insertSheet: (n) => {
+      if (hojas.has(n)) throw new Error('Hoja duplicada: ' + n);
+      return crearHoja(n);
+    }
+  };
+
+  let seqUuid = 1;
+  const env = {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => libro,
+      openById: (id) => (id === 'ID_INEXISTENTE' ? null : libro),
+      flush: () => { contadorFlush++; }
+    },
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => {
+          if (bloqueado) return false;
+          bloqueado = true;
+          return true;
+        },
+        releaseLock: () => { bloqueado = false; }
+      })
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => (propiedades.has(k) ? propiedades.get(k) : null),
+        setProperty: (k, v) => { propiedades.set(k, String(v)); }
+      })
+    },
+    HtmlService: {
+      XFrameOptionsMode: { DEFAULT: 'DEFAULT' },
+      createHtmlOutputFromFile: (archivo) => {
+        const estadoHtml = { archivo, titulo: '', metas: [], xframe: '' };
+        const api = {
+          setTitle: (t) => { estadoHtml.titulo = t; return api; },
+          addMetaTag: (k, v) => { estadoHtml.metas.push([k, v]); return api; },
+          setXFrameOptionsMode: (m) => { estadoHtml.xframe = m; return api; },
+          _inspeccionar: () => estadoHtml
+        };
+        return api;
+      }
+    },
+    Session: {
+      getActiveUser: () => ({ getEmail: () => opciones.emailActivo || '' }),
+      getEffectiveUser: () => ({ getEmail: () => opciones.emailEfectivo || 'propietario.sintetico@ie22375.test' })
+    },
+    Utilities: {
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      Charset: { UTF_8: 'UTF_8' },
+      computeDigest: (_alg, texto) => Array.from(crypto.createHash('sha256').update(String(texto), 'utf8').digest()),
+      getUuid: () => crypto.randomUUID(),
+      base64EncodeWebSafe: (str) => Buffer.from(String(str), 'utf8').toString('base64url'),
+      base64DecodeWebSafe: (b64) => Buffer.from(String(b64), 'base64url'),
+      newBlob: (buf) => ({ getDataAsString: () => Buffer.from(buf).toString('utf8') }),
+      formatDate: (d) => d.toISOString()
+    },
+    now: () => new Date(relojMs)
+  };
+
+  const motor = crearMotorEcre(env);
+
+  return {
+    motor,
+    libro,
+    hojas,
+    propiedades,
+    avanzarTiempoMs: (ms) => { relojMs += ms; },
+    fijarBloqueoOcupado: (valor) => { bloqueado = Boolean(valor); },
+    fijarFalloEscrituraRespuestas: (valor) => { fallarEscrituraRespuestas = Boolean(valor); },
+    obtenerFlushCount: () => contadorFlush
+  };
+}
+
+function sembrarBaseFicticiaCompleta(ctx, claveAdmin = 'CLAVE-SINTETICA-TEST') {
+  /* Configurar propietario en modo editor simulado */
+  const ctxProp = crearEntornoAppsScriptSintetico({
+    emailActivo: 'pip.ficticio@ie22375.test',
+    emailEfectivo: 'pip.ficticio@ie22375.test'
+  });
+  ctxProp.motor.configurarClaveInicialPropietario(claveAdmin);
+  for (const [k, v] of ctxProp.propiedades.entries()) {
+    ctx.propiedades.set(k, v);
+  }
+  const auth = ctx.motor.autenticarAdmin({ clave: claveAdmin });
+  assert.equal(auth.ok, true);
+  const init = ctx.motor.inicializarBase({ adminToken: auth.adminToken });
+  assert.equal(init.ok, true);
+
+  const shPadron = ctx.libro.getSheetByName('PADRON');
+  const shEval = ctx.libro.getSheetByName('EVALUACIONES');
+
+  /* Estudiantes exclusivamente ficticios (incluye columna extra para probar que nunca se expone) */
+  const estudiantes = [
+    ['EST-FICT-S2A-01', 'COD-9001', 'QUISPE MENDOZA', 'Ana Lucía', 'SECUNDARIA', '2', 'A', 1, 'ACTIVO', '2026', '2026-04-01'],
+    ['EST-FICT-S2A-02', 'COD-9002', 'ROJAS HUAMÁN', 'Bruno Mateo', 'SECUNDARIA', '2', 'A', 2, 'ACTIVO', '2026', '2026-04-01'],
+    ['EST-FICT-S2A-03', 'COD-9003', 'TORRES SALAZAR', 'Carla Sofía', 'SECUNDARIA', '2', 'A', 3, 'RETIRADO', '2026', '2026-04-01'],
+    ['EST-FICT-S2B-01', 'COD-9004', 'FLORES VARGAS', 'Diego Martín', 'SECUNDARIA', '2', 'B', 1, 'ACTIVO', '2026', '2026-04-01'],
+    ['EST-FICT-P2A-01', 'COD-9005', 'CHÁVEZ PEÑA', 'Elena Valeria', 'PRIMARIA', '2', 'A', 1, 'ACTIVO', '2026', '2026-04-01'],
+    ['EST-FICT-S5U-01', 'COD-9006', 'PAREDES CASTRO', 'Fabián Gabriel', 'SECUNDARIA', '5', 'ÚNICA', 1, 'ACTIVO', '2026', '2026-04-01']
+  ];
+  estudiantes.forEach(f => shPadron.appendRow(f));
+
+  /* Evaluaciones configurables (cantidad variable de preguntas y las 6 áreas solicitadas) */
+  const evaluaciones = [
+    ['EV-2026-ENT-S2-MAT', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'MAT', 'Matemática', 5, 'A,B,C,D', 'SI', 'HABILITADA', '5 preg prueba', '2026-04-01'],
+    ['EV-2026-ENT-S2-COM', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'COM', 'Comunicación', 8, 'A,B,C,D', 'SI', 'HABILITADA', '8 preg prueba', '2026-04-01'],
+    ['EV-2026-ENT-S2-DPCC', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'DPCC', 'DPCC', 6, 'A,B,C,D', 'SI', 'HABILITADA', '6 preg DPCC', '2026-04-01'],
+    ['EV-2026-ENT-S2-CCSS', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'CCSS', 'Ciencias Sociales', 6, 'A,B,C,D', 'SI', 'HABILITADA', '6 preg CCSS', '2026-04-01'],
+    ['EV-2026-ENT-S2-ING', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'ING', 'Inglés', 6, 'A,B,C,D', 'SI', 'HABILITADA', '6 preg ING', '2026-04-01'],
+    ['EV-2026-ENT-S2-CYT', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'CYT', 'Ciencia y Tecnología', 10, 'A,B,C,D', 'SI', 'HABILITADA', '10 preg CYT', '2026-04-01'],
+    ['EV-2026-ENT-P2-COM', '2026', 'ENTRADA', 'PRIMARIA', '2', 'A', 'COM', 'Comunicación', 4, 'A,B,C', 'SI', 'HABILITADA', 'Primaria 3 alternativas', '2026-04-01'],
+    ['EV-2026-PRO-S2-MAT', '2026', 'PROCESO', 'SECUNDARIA', '2', 'A,B', 'MAT', 'Matemática', 6, 'A,B,C,D', 'SI', 'CERRADA', 'Evaluación aún no abierta', '2026-04-01'],
+    ['EV-2026-SAL-S5-MAT', '2026', 'SALIDA', 'SECUNDARIA', '5', 'ÚNICA', 'MAT', 'Matemática', 12, 'A,B,C,D', 'SI', 'HABILITADA', 'Salida 5to', '2026-04-01']
+  ];
+  evaluaciones.forEach(f => shEval.appendRow(f));
+
+  const sesion = ctx.motor.crearSesionDigitacion({
+    adminToken: auth.adminToken,
+    anioLectivo: '2026',
+    etapasPermitidas: '*',
+    nivelesPermitidos: '*',
+    gradosPermitidos: '*',
+    seccionesPermitidas: '*',
+    duracionMin: 120,
+    descripcionAula: 'AIP 15 PC Sintético'
+  });
+  assert.equal(sesion.ok, true);
+
+  return { adminToken: auth.adminToken, sesionToken: sesion.sesionToken, sesionId: sesion.sesionId };
+}
+
+/* =========================================================================
+ * DOM sintético ligero para ejecutar Digitacion.html y Menu.html en node:vm
+ * ========================================================================= */
+function montarDomHtml(rutaRelativa, { motor, search = '', hash = '#sesion=TOKEN' }) {
+  const html = fs.readFileSync(path.join(ROOT, rutaRelativa), 'utf8');
+  const elementosPorId = new Map();
+  const todosElementos = [];
+  const docListeners = {};
+  const winListeners = {};
+
+  function crearNodo(tag, id = '', clasesIniciales = [], attrsIniciales = {}) {
+    const clases = new Set(clasesIniciales.filter(Boolean));
+    const attrs = { ...attrsIniciales };
+    if (id) attrs.id = id;
+    const listeners = {};
+    const nodo = {
+      tagName: String(tag || 'DIV').toUpperCase(),
+      id: id || '',
+      children: [],
+      parentNode: null,
+      style: {},
+      textContent: '',
+      disabled: Boolean(attrsIniciales.disabled),
+      _value: attrsIniciales.value !== undefined ? String(attrsIniciales.value) : '',
+      selectedIndex: -1,
+      get options() {
+        return this.tagName === 'SELECT' ? this.children.filter(c => c.tagName === 'OPTION') : [];
+      },
+      get value() {
+        if (this.tagName === 'SELECT') {
+          const opts = this.options;
+          if (opts.length === 0) return '';
+          if (this.selectedIndex >= 0 && opts[this.selectedIndex]) return opts[this.selectedIndex].value;
+          return this._value;
+        }
+        return this._value;
+      },
+      set value(v) {
+        const str = String(v == null ? '' : v);
+        this._value = str;
+        if (this.tagName === 'SELECT') {
+          const idx = this.options.findIndex(o => o.value === str);
+          this.selectedIndex = idx;
+        }
+      },
+      classList: {
+        add: (...cs) => cs.forEach(c => c && clases.add(c)),
+        remove: (...cs) => cs.forEach(c => clases.delete(c)),
+        contains: (c) => clases.has(c),
+        toggle: (c, f) => {
+          if (f === undefined) {
+            if (clases.has(c)) { clases.delete(c); return false; }
+            clases.add(c); return true;
+          }
+          if (f) clases.add(c); else clases.delete(c);
+          return Boolean(f);
+        }
+      },
+      get className() { return [...clases].join(' '); },
+      set className(str) {
+        clases.clear();
+        String(str || '').split(/\s+/).filter(Boolean).forEach(c => clases.add(c));
+      },
+      setAttribute(k, v) {
+        attrs[k] = String(v);
+        if (k === 'id' && v) { this.id = String(v); elementosPorId.set(String(v), this); }
+        if (k === 'class') this.className = String(v);
+      },
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+      removeAttribute(k) { delete attrs[k]; },
+      appendChild(hijo) {
+        hijo.parentNode = this;
+        this.children.push(hijo);
+        if (hijo.id) elementosPorId.set(hijo.id, hijo);
+        if (this.tagName === 'SELECT' && hijo.tagName === 'OPTION' && this.selectedIndex === -1) {
+          this.selectedIndex = 0;
+          this._value = hijo.value;
+        }
+        return hijo;
+      },
+      addEventListener(tipo, fn) {
+        if (!listeners[tipo]) listeners[tipo] = [];
+        listeners[tipo].push(fn);
+      },
+      dispatchEvent(ev) {
+        const evento = {
+          type: ev.type,
+          target: ev.target || this,
+          key: ev.key || '',
+          ctrlKey: Boolean(ev.ctrlKey),
+          altKey: Boolean(ev.altKey),
+          metaKey: Boolean(ev.metaKey),
+          defaultPrevented: false,
+          preventDefault() { this.defaultPrevented = true; },
+          ...ev
+        };
+        (listeners[evento.type] || []).forEach(fn => fn(evento));
+        return !evento.defaultPrevented;
+      },
+      click() {
+        if (this.disabled) return;
+        this.dispatchEvent({ type: 'click', target: this });
+      },
+      focus() { documento.activeElement = this; },
+      scrollIntoView() {},
+      querySelectorAll(selector) {
+        const res = [];
+        function recorrer(actual) {
+          for (const h of actual.children) {
+            if (coincideSelector(h, selector)) res.push(h);
+            recorrer(h);
+          }
+        }
+        recorrer(this);
+        return res;
+      },
+      querySelector(selector) {
+        return this.querySelectorAll(selector)[0] || null;
+      }
+    };
+    Object.defineProperty(nodo, 'textContent', {
+      get() {
+        if (this.children.length === 0) return this._texto || '';
+        return (this._texto || '') + this.children.map(c => c.textContent).join('');
+      },
+      set(v) {
+        this._texto = String(v == null ? '' : v);
+        this.children = [];
+        if (this.tagName === 'SELECT') this.selectedIndex = -1;
+      }
+    });
+    todosElementos.push(nodo);
+    if (id) elementosPorId.set(id, nodo);
+    return nodo;
+  }
+
+  function coincideSelector(nodo, sel) {
+    if (sel.startsWith('.')) return nodo.classList.contains(sel.slice(1));
+    if (sel.startsWith('#')) return nodo.id === sel.slice(1);
+    const mAttr = /^\[([^=\]]+)="([^"]*)"\]$/.exec(sel);
+    if (mAttr) return nodo.getAttribute(mAttr[1]) === mAttr[2];
+    return nodo.tagName === sel.toUpperCase();
+  }
+
+  /* Extraer nodos estáticos con id o clases relevantes del HTML */
+  for (const m of html.matchAll(/<([a-zA-Z0-9]+)\b([^>]*)>/g)) {
+    const tag = m[1].toUpperCase();
+    const rawAttrs = m[2];
+    const idMatch = /\bid="([^"]+)"/.exec(rawAttrs);
+    const classMatch = /\bclass="([^"]+)"/.exec(rawAttrs);
+    const valMatch = /\bvalue="([^"]*)"/.exec(rawAttrs);
+    const dataEtapa = /\bdata-etapa="([^"]+)"/.exec(rawAttrs);
+    const dataModulo = /\bdata-modulo="([^"]+)"/.exec(rawAttrs);
+    const disabled = /(?:^|\s)disabled(?:\s|=|$)/.test(rawAttrs);
+    if (idMatch || classMatch) {
+      const attrs = {};
+      if (valMatch) attrs.value = valMatch[1];
+      if (dataEtapa) attrs['data-etapa'] = dataEtapa[1];
+      if (dataModulo) attrs['data-modulo'] = dataModulo[1];
+      if (disabled) attrs.disabled = true;
+      crearNodo(tag, idMatch ? idMatch[1] : '', classMatch ? classMatch[1].split(/\s+/) : [], attrs);
+    }
+  }
+
+  /* Poblar opciones iniciales de selects estáticos */
+  for (const sm of html.matchAll(/<select\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/gi)) {
+    const selNodo = elementosPorId.get(sm[1]);
+    if (!selNodo) continue;
+    for (const om of sm[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)) {
+      const v = /\bvalue="([^"]*)"/.exec(om[1]);
+      const opt = crearNodo('OPTION', '', [], { value: v ? v[1] : om[2].trim() });
+      opt.textContent = om[2].trim();
+      selNodo.appendChild(opt);
+    }
+  }
+
+  const memSession = new Map();
+  const memLocal = new Map();
+  const crearStorage = (mapa) => ({
+    getItem: (k) => (mapa.has(k) ? mapa.get(k) : null),
+    setItem: (k, v) => { mapa.set(k, String(v)); },
+    removeItem: (k) => { mapa.delete(k); }
+  });
+
+  function crearRunnerGoogle(onOk, onErr) {
+    const r = {
+      withSuccessHandler: (fn) => crearRunnerGoogle(fn, onErr),
+      withFailureHandler: (fn) => crearRunnerGoogle(onOk, fn),
+      ecreAutenticarAdmin: (p) => Promise.resolve().then(() => onOk && onOk(motor.autenticarAdmin(p))),
+      ecreObtenerEstadoMenu: (p) => Promise.resolve().then(() => onOk && onOk(motor.obtenerEstadoMenu(p))),
+      ecreInicializarBase: (p) => Promise.resolve().then(() => onOk && onOk(motor.inicializarBase(p))),
+      ecreGuardarConfiguracionAnio: (p) => Promise.resolve().then(() => onOk && onOk(motor.guardarConfiguracionAnio(p))),
+      ecreCrearSesionDigitacion: (p) => Promise.resolve().then(() => onOk && onOk(motor.crearSesionDigitacion(p))),
+      ecreCerrarSesionDigitacion: (p) => Promise.resolve().then(() => onOk && onOk(motor.cerrarSesionDigitacion(p))),
+      ecreSincronizarMenu: (p) => Promise.resolve().then(() => onOk && onOk(motor.obtenerEstadoMenu(p))),
+      ecreValidarSesionDigitacion: (p) => Promise.resolve().then(() => onOk && onOk(motor.validarSesionDigitacion(p))),
+      ecreListarEstudiantesDigitacion: (p) => Promise.resolve().then(() => onOk && onOk(motor.listarEstudiantesDigitacion(p))),
+      ecreGuardarRespuestasDigitacion: (p) => Promise.resolve().then(() => onOk && onOk(motor.guardarRespuestasDigitacion(p)))
+    };
+    return r;
+  }
+
+  const head = crearNodo('HEAD', 'head');
+  const documento = {
+    head,
+    activeElement: crearNodo('BODY', 'body'),
+    getElementById: (id) => elementosPorId.get(id) || null,
+    createElement: (tag) => crearNodo(tag),
+    querySelectorAll: (sel) => todosElementos.filter(n => coincideSelector(n, sel)),
+    addEventListener: (tipo, fn) => {
+      if (!docListeners[tipo]) docListeners[tipo] = [];
+      docListeners[tipo].push(fn);
+    },
+    dispatchKeydown: (key, extra = {}) => {
+      const ev = {
+        type: 'keydown',
+        key,
+        target: extra.target || documento.activeElement || { tagName: 'DIV' },
+        ctrlKey: Boolean(extra.ctrlKey),
+        altKey: Boolean(extra.altKey),
+        metaKey: Boolean(extra.metaKey),
+        defaultPrevented: false,
+        preventDefault() { this.defaultPrevented = true; }
+      };
+      (docListeners.keydown || []).forEach(fn => fn(ev));
+      return ev;
+    }
+  };
+
+  const abiertas = [];
+  const ventana = {
+    document: documento,
+    location: { hostname: 'script.google.com', pathname: '/macros/s/SYNTHETIC/exec', search, hash },
+    sessionStorage: crearStorage(memSession),
+    localStorage: crearStorage(memLocal),
+    URLSearchParams,
+    Uint32Array,
+    crypto: { getRandomValues: (arr) => crypto.randomFillSync(arr) },
+    navigator: { clipboard: { writeText: async () => {} } },
+    addEventListener: (tipo, fn) => {
+      if (!winListeners[tipo]) winListeners[tipo] = [];
+      winListeners[tipo].push(fn);
+    },
+    open: (url) => { abiertas.push(url); },
+    setTimeout,
+    clearTimeout,
+    google: { script: { run: crearRunnerGoogle(null, null) } }
+  };
+  ventana.window = ventana;
+
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
+  const ctxVm = vm.createContext(ventana);
+  for (const codigo of scripts) {
+    vm.runInContext(codigo, ctxVm, { filename: rutaRelativa });
+  }
+
+  async function estabilizar(ciclos = 6) {
+    for (let i = 0; i < ciclos; i++) {
+      await new Promise(r => setImmediate(r));
+    }
+  }
+
+  return { html, documento, ventana, elementosPorId, estabilizar, abiertas, winListeners };
+}
+
+/* =========================================================================
+ * PRUEBAS AUTOMATIZADAS — PROYECTO ECRE 1.0 (FASE INICIAL)
+ * ========================================================================= */
+
+test('1. Inicialización idempotente del esquema ECRE_IE22375 sin pérdida de datos ni duplicación de encabezados', () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const { adminToken } = sembrarBaseFicticiaCompleta(ctx);
+
+  /* Modificar año a 2027 y registrar una respuesta antes de reinicializar múltiples veces */
+  assert.equal(ctx.motor.guardarConfiguracionAnio({ adminToken, anioLectivo: '2027' }).ok, true);
+  const filasPadronAntes = ctx.libro.getSheetByName('PADRON').getLastRow();
+  const filasConfigAntes = ctx.libro.getSheetByName('CONFIGURACION').getLastRow();
+
+  /* Simular también una hoja antigua a la que le faltaba la última columna de AUDITORIA */
+  const shAud = ctx.libro.getSheetByName('AUDITORIA');
+  shAud._matriz[0] = ECRE_ESQUEMA.HOJAS.AUDITORIA.slice(0, -1);
+
+  for (let intento = 1; intento <= 3; intento++) {
+    const res = ctx.motor.inicializarBase({ adminToken });
+    assert.equal(res.ok, true);
+  }
+
+  for (const [nombreHoja, encabezadosEsperados] of Object.entries(ECRE_ESQUEMA.HOJAS)) {
+    const sh = ctx.libro.getSheetByName(nombreHoja);
+    assert.ok(sh, `Debe existir la hoja ${nombreHoja}`);
+    assert.equal(sh.getFrozenRows(), 1);
+    const primeraFila = sh.getRange(1, 1, 1, encabezadosEsperados.length).getValues()[0];
+    assert.deepEqual(primeraFila, encabezadosEsperados);
+    /* Ninguna fila de datos puede repetir el encabezado */
+    for (let r = 1; r < sh._matriz.length; r++) {
+      assert.notEqual(sh._matriz[r][0], encabezadosEsperados[0]);
+    }
+  }
+
+  assert.equal(ctx.libro.getSheetByName('PADRON').getLastRow(), filasPadronAntes);
+  assert.equal(ctx.libro.getSheetByName('CONFIGURACION').getLastRow(), filasConfigAntes);
+
+  const estadoMenu = ctx.motor.obtenerEstadoMenu({ adminToken });
+  assert.equal(estadoMenu.institucion.anioLectivo, '2027', 'No debe sobrescribir el año configurado');
+});
+
+test('2. Separación de seguridad Admin vs Digitación y no exposición de padrón completo ni identificadores sensibles', () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const { adminToken, sesionToken } = sembrarBaseFicticiaCompleta(ctx);
+
+  /* doGet separa vistas por defecto a Digitacion */
+  assert.equal(ctx.motor.doGet({})._inspeccionar().archivo, 'Digitacion');
+  assert.equal(ctx.motor.doGet({ parameter: { vista: 'menu' } })._inspeccionar().archivo, 'Menu');
+
+  /* Un token de digitación jamás puede ejecutar operaciones administrativas */
+  for (const accion of ['obtenerEstadoMenu', 'inicializarBase', 'guardarConfiguracionAnio', 'crearSesionDigitacion', 'cerrarSesionDigitacion']) {
+    const intento = ctx.motor[accion]({ adminToken: sesionToken, anioLectivo: '2028' });
+    assert.equal(intento.ok, false);
+    assert.equal(intento.codigo, 'ADMIN_NO_AUTORIZADO');
+  }
+
+  /* Sesión limitada exclusivamente a ENTRADA y SECUNDARIA 2° A */
+  const sesLimitada = ctx.motor.crearSesionDigitacion({
+    adminToken,
+    anioLectivo: '2026',
+    etapasPermitidas: 'ENTRADA',
+    nivelesPermitidos: 'SECUNDARIA',
+    gradosPermitidos: '2',
+    seccionesPermitidas: 'A',
+    duracionMin: 60
+  });
+  assert.equal(sesLimitada.ok, true);
+
+  /* El token no se almacena en texto plano en la hoja SESIONES */
+  const matrizSesiones = JSON.stringify(ctx.libro.getSheetByName('SESIONES')._matriz);
+  assert.equal(matrizSesiones.includes(sesLimitada.sesionToken), false);
+
+  /* Consultar otra sección o nivel con esa sesión se rechaza en servidor */
+  const fueraAlcance = ctx.motor.listarEstudiantesDigitacion({
+    sesionToken: sesLimitada.sesionToken,
+    nivel: 'SECUNDARIA',
+    grado: '2',
+    seccion: 'B'
+  });
+  assert.equal(fueraAlcance.ok, false);
+  assert.equal(fueraAlcance.codigo, 'ALCANCE_NO_AUTORIZADO');
+
+  /* Consultar el aula permitida devuelve solo estudiantes activos de 2° A y omite CODIGO_ESTUDIANTE / retirados */
+  const aulaPermitida = ctx.motor.listarEstudiantesDigitacion({
+    sesionToken: sesLimitada.sesionToken,
+    nivel: 'SECUNDARIA',
+    grado: '2',
+    seccion: 'A'
+  });
+  assert.equal(aulaPermitida.ok, true);
+  assert.equal(aulaPermitida.estudiantes.length, 2);
+  for (const est of aulaPermitida.estudiantes) {
+    assert.deepEqual(Object.keys(est).sort(), ['apellidos', 'estudianteId', 'nombreCompleto', 'nombres', 'orden']);
+    assert.equal('codigoEstudiante' in est, false);
+    assert.equal('dni' in est, false);
+  }
+});
+
+test('3. Menú Principal conserva encabezado aprobado, tarjetas ECRE, módulos pendientes honestos y año configurable', async () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  sembrarBaseFicticiaCompleta(ctx, 'CLAVE-MENU-2026');
+
+  const ui = montarDomHtml('ecre/apps-script/Menu.html', { motor: ctx.motor, hash: '' });
+  await ui.estabilizar();
+
+  /* Antes de autenticar, muestra acceso administrativo y mantiene oculto el panel */
+  assert.equal(ui.documento.getElementById('panelAccesoAdmin').classList.contains('hidden'), false);
+  assert.equal(ui.documento.getElementById('contenidoMenuPrincipal').classList.contains('hidden'), true);
+
+  /* Encabezado institucional aprobado */
+  assert.match(ui.html, /I\.E\. N\.° 22375 — Santa Rosa/);
+  assert.match(ui.html, />ECRE</);
+  assert.match(ui.html, /Evaluación Censal Regional de Estudiantes/);
+  assert.match(ui.html, /ENTRADA[\s\S]*Diagnóstica/);
+  assert.match(ui.html, /PROCESO[\s\S]*Seguimiento/);
+  assert.match(ui.html, /SALIDA[\s\S]*Evaluación final/);
+
+  /* Accesos secundarios requeridos y pendientes claramente identificados */
+  for (const pendiente of ['Registro de resultados', 'Estadísticas', 'Comparativo ECRE', 'Reportes institucionales']) {
+    const botones = ui.documento.querySelectorAll('.btn-pendiente').filter(b => b.getAttribute('data-modulo') === pendiente);
+    assert.equal(botones.length, 1, `Debe existir botón pendiente para ${pendiente}`);
+    botones[0].click();
+    assert.match(ui.documento.getElementById('avisoModuloPendiente').textContent, new RegExp(pendiente));
+    assert.match(ui.documento.getElementById('avisoModuloPendiente').textContent, /PENDIENTE/);
+  }
+
+  /* Autenticar y cambiar el año lectivo a 2028 */
+  ui.documento.getElementById('inputClaveAdmin').value = 'CLAVE-MENU-2026';
+  ui.documento.getElementById('formAccesoAdmin').dispatchEvent({ type: 'submit' });
+  await ui.estabilizar();
+
+  assert.equal(ui.documento.getElementById('contenidoMenuPrincipal').classList.contains('hidden'), false);
+  assert.equal(ui.documento.getElementById('metricEvalENTRADA').textContent, '7');
+
+  ui.documento.getElementById('inputAnioLectivo').value = '2028';
+  ui.documento.getElementById('btnGuardarAnio').click();
+  await ui.estabilizar();
+  assert.equal(ui.documento.getElementById('inputAnioLectivo').value, '2028');
+});
+
+test('4. Selección de evaluación, filtrado de estudiantes y cantidad variable de preguntas y alternativas', async () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const { sesionToken } = sembrarBaseFicticiaCompleta(ctx);
+
+  const ui = montarDomHtml('ecre/apps-script/Digitacion.html', {
+    motor: ctx.motor,
+    hash: `#sesion=${sesionToken}&etapa=ENTRADA`
+  });
+  await ui.estabilizar();
+
+  const selNivel = ui.documento.getElementById('selNivel');
+  const selGrado = ui.documento.getElementById('selGrado');
+  const selSeccion = ui.documento.getElementById('selSeccion');
+  const selArea = ui.documento.getElementById('selArea');
+  const selEst = ui.documento.getElementById('selEstudiante');
+  const contPreg = ui.documento.getElementById('contenedorPreguntas');
+
+  /* En Primaria 2° A: Comunicación tiene 4 preguntas y 3 alternativas (A, B, C) + En blanco */
+  selNivel.value = 'PRIMARIA';
+  selNivel.dispatchEvent({ type: 'change' });
+  await ui.estabilizar();
+
+  assert.equal(selGrado.value, '2');
+  assert.equal(selSeccion.value, 'A');
+  assert.equal(selArea.value, 'COM');
+  assert.equal(contPreg.children.length, 4);
+  const opcionesPrimaria = contPreg.children[0].querySelectorAll('.opt-letter').map(b => b.getAttribute('data-valor'));
+  assert.deepEqual(opcionesPrimaria, ['A', 'B', 'C']);
+  assert.equal(selEst.options.length, 2); /* Opción base + 1 estudiante activo de Primaria 2° A */
+  assert.match(selEst.options[1].textContent, /CHÁVEZ PEÑA/);
+
+  /* Cambiar a Secundaria 2° A: verifica las 6 áreas habilitadas y distinta cantidad de preguntas */
+  selNivel.value = 'SECUNDARIA';
+  selNivel.dispatchEvent({ type: 'change' });
+  await ui.estabilizar();
+
+  const areasCodigos = selArea.options.map(o => o.value);
+  assert.deepEqual(areasCodigos, ['MAT', 'COM', 'DPCC', 'CCSS', 'ING', 'CYT']);
+  assert.equal(selArea.value, 'COM', 'Conserva Comunicación al existir también en Secundaria');
+  assert.equal(contPreg.children.length, 8); /* COM = 8 preguntas */
+  assert.equal(selEst.options.length, 3); /* Opción base + 2 activos de Secundaria 2° A */
+
+  /* Cambiar área a Ciencia y Tecnología (10 preguntas, A-D) */
+  selArea.value = 'CYT';
+  selArea.dispatchEvent({ type: 'change' });
+  await ui.estabilizar();
+  assert.equal(contPreg.children.length, 10);
+  const opcionesSec = contPreg.children[0].querySelectorAll('.opt-letter').map(b => b.getAttribute('data-valor'));
+  assert.deepEqual(opcionesSec, ['A', 'B', 'C', 'D']);
+});
+
+test('5. Digitación por teclado y mouse, diferencia pendiente vs blanco, corrección, prevención de pérdida y limpieza conservando contexto', async () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const { sesionToken } = sembrarBaseFicticiaCompleta(ctx);
+
+  const ui = montarDomHtml('ecre/apps-script/Digitacion.html', {
+    motor: ctx.motor,
+    hash: `#sesion=${sesionToken}&etapa=ENTRADA`
+  });
+  await ui.estabilizar();
+
+  /* Ubicarse en Secundaria 2° A — Matemática (5 preguntas) */
+  const selNivel = ui.documento.getElementById('selNivel');
+  selNivel.value = 'SECUNDARIA';
+  selNivel.dispatchEvent({ type: 'change' });
+  await ui.estabilizar();
+
+  const selEst = ui.documento.getElementById('selEstudiante');
+  const selArea = ui.documento.getElementById('selArea');
+  selArea.value = 'MAT';
+  selArea.dispatchEvent({ type: 'change' });
+  await ui.estabilizar();
+  const contPreg = ui.documento.getElementById('contenedorPreguntas');
+  selEst.value = 'EST-FICT-S2A-01';
+  selEst.dispatchEvent({ type: 'change' });
+
+  assert.equal(ui.documento.getElementById('pillPendientes').textContent, 'Pendientes: 5');
+
+  /* P1 y P2 por teclado ('a', 'c') con avance automático; P3 en blanco con Espacio; P4 con mouse en 'D' */
+  ui.documento.dispatchKeydown('a');
+  ui.documento.dispatchKeydown('c');
+  ui.documento.dispatchKeydown(' '); /* Respuesta explícita en blanco */
+
+  assert.equal(contPreg.children[0].getAttribute('data-estado'), 'marcada');
+  assert.equal(contPreg.children[2].getAttribute('data-estado'), 'blanco');
+  assert.equal(contPreg.children[3].getAttribute('data-estado'), 'pendiente');
+  assert.equal(ui.documento.getElementById('pillPendientes').textContent, 'Pendientes: 2');
+  assert.equal(ui.documento.getElementById('pillMarcadas').textContent, 'Alternativas: 2');
+  assert.equal(ui.documento.getElementById('pillBlanco').textContent, 'En blanco: 1');
+
+  /* Intentar enviar con preguntas pendientes es bloqueado y salta a la primera pendiente (P4) */
+  ui.documento.getElementById('btnRevisarEnviar').click();
+  assert.equal(ui.documento.getElementById('modalConfirmarEnvio').classList.contains('hidden'), true);
+  assert.match(ui.documento.getElementById('zonaMensajes').textContent, /pendiente/i);
+
+  /* Prevención de pérdida accidental al intentar cambiar de área con respuestas sin enviar */
+  selArea.value = 'COM';
+  selArea.dispatchEvent({ type: 'change' });
+  assert.equal(ui.documento.getElementById('modalCambioContexto').classList.contains('hidden'), false);
+  assert.equal(selArea.value, 'MAT', 'El selector debe revertirse mientras no se confirme el descarte');
+  ui.documento.getElementById('btnCancelarCambio').click();
+  assert.equal(ui.documento.getElementById('pillPendientes').textContent, 'Pendientes: 2');
+
+  /* Marcar P4 con mouse ('D') y P5 con teclado ('b') */
+  const btnP4D = contPreg.children[3].querySelector('[data-valor="D"]');
+  btnP4D.click();
+  ui.documento.dispatchKeydown('b');
+  assert.equal(ui.documento.getElementById('pillPendientes').textContent, '0 pendientes · Lista');
+
+  /* Navegar hacia atrás con flecha arriba a P2 y corregir 'C' -> 'B'; probar Supr y volver a marcar */
+  ui.documento.dispatchKeydown('ArrowUp'); /* P4 */
+  ui.documento.dispatchKeydown('ArrowUp'); /* P3 */
+  ui.documento.dispatchKeydown('ArrowUp'); /* P2 */
+  ui.documento.dispatchKeydown('Delete');
+  assert.equal(ui.documento.getElementById('pillPendientes').textContent, 'Pendientes: 1');
+  ui.documento.dispatchKeydown('b');
+  assert.equal(ui.documento.getElementById('pillPendientes').textContent, '0 pendientes · Lista');
+
+  /* Mientras un SELECT tiene el foco, presionar 'a' NO debe alterar respuestas */
+  ui.documento.dispatchKeydown('a', { target: selEst });
+
+  /* Abrir confirmación, verificar que NO se muestran puntajes ni respuestas correctas, y guardar */
+  ui.documento.getElementById('btnRevisarEnviar').click();
+  assert.equal(ui.documento.getElementById('modalConfirmarEnvio').classList.contains('hidden'), false);
+  assert.doesNotMatch(ui.html, /respuesta correcta|puntaje obtenido|calificaci[oó]n obtenida/i);
+
+  ui.documento.getElementById('btnConfirmarGuardar').click();
+  await ui.estabilizar(10);
+
+  /* Verificar almacenamiento sin transformación en RESPUESTAS */
+  const shResp = ctx.libro.getSheetByName('RESPUESTAS');
+  assert.equal(shResp.getLastRow(), 2);
+  const filaGuardada = shResp.getRange(2, 1, 1, 22).getValues()[0];
+  assert.equal(filaGuardada[15], '1:A|2:B|3:BLANCO|4:D|5:B');
+  assert.equal(filaGuardada[16], JSON.stringify(['A', 'B', 'BLANCO', 'D', 'B']));
+
+  /* Verificar conservación de contexto (etapa, nivel, área, grado, sección) y limpieza de estudiante y respuestas */
+  assert.equal(ui.documento.getElementById('selEtapa').value, 'ENTRADA');
+  assert.equal(selNivel.value, 'SECUNDARIA');
+  assert.equal(ui.documento.getElementById('selGrado').value, '2');
+  assert.equal(ui.documento.getElementById('selSeccion').value, 'A');
+  assert.equal(selArea.value, 'MAT');
+  assert.equal(selEst.value, '');
+  assert.equal(ui.documento.getElementById('pillPendientes').textContent, 'Pendientes: 5');
+  assert.match(ui.documento.getElementById('zonaExito').textContent, /almacenado correctamente/);
+  assert.equal(ui.documento.getElementById('chipContadorEstacion').textContent, 'Registrados hoy: 1');
+
+  /* Procesar inmediatamente un segundo estudiante consecutivo en la misma estación */
+  selEst.value = 'EST-FICT-S2A-02';
+  selEst.dispatchEvent({ type: 'change' });
+  for (const tecla of ['d', 'c', 'b', 'a', '0']) ui.documento.dispatchKeydown(tecla);
+  ui.documento.getElementById('btnRevisarEnviar').click();
+  ui.documento.getElementById('btnConfirmarGuardar').click();
+  await ui.estabilizar(10);
+
+  assert.equal(shResp.getLastRow(), 3);
+  assert.equal(ui.documento.getElementById('chipContadorEstacion').textContent, 'Registrados hoy: 2');
+});
+
+test('6. Validación de datos, duplicados, reintentos idempotentes, errores de almacenamiento y sesión cerrada/expirada', async () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const { adminToken, sesionToken, sesionId } = sembrarBaseFicticiaCompleta(ctx);
+
+  const basePayload = {
+    sesionToken,
+    solicitudId: 'SOL-PRUEBA-0001',
+    evaluacionId: 'EV-2026-ENT-S2-MAT',
+    etapa: 'ENTRADA',
+    nivel: 'SECUNDARIA',
+    grado: '2',
+    seccion: 'A',
+    areaCodigo: 'MAT',
+    estudianteId: 'EST-FICT-S2A-01',
+    estacion: 'PC-04',
+    respuestas: ['A', 'B', 'C', 'D', 'BLANCO']
+  };
+
+  /* Validaciones de datos inválidos */
+  assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, respuestas: ['A', 'B'] }).codigo, 'CANTIDAD_PREGUNTAS_INVALIDA');
+  assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, respuestas: ['A', 'B', 'C', 'D', ''] }).codigo, 'PREGUNTAS_PENDIENTES');
+  assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, respuestas: ['A', 'B', 'C', 'D', 'E'] }).codigo, 'ALTERNATIVA_INVALIDA');
+  assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, estudianteId: 'EST-FICT-S2B-01' }).codigo, 'ESTUDIANTE_INVALIDO');
+  assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, evaluacionId: 'EV-2026-PRO-S2-MAT', etapa: 'PROCESO' }).codigo, 'EVALUACION_NO_HABILITADA');
+
+  /* Error de almacenamiento en UI: NUNCA muestra mensaje de éxito ni borra las respuestas */
+  const ui = montarDomHtml('ecre/apps-script/Digitacion.html', {
+    motor: ctx.motor,
+    hash: `#sesion=${sesionToken}&etapa=ENTRADA`
+  });
+  await ui.estabilizar();
+  ui.documento.getElementById('selNivel').value = 'SECUNDARIA';
+  ui.documento.getElementById('selNivel').dispatchEvent({ type: 'change' });
+  await ui.estabilizar();
+  ui.documento.getElementById('selArea').value = 'MAT';
+  ui.documento.getElementById('selArea').dispatchEvent({ type: 'change' });
+  await ui.estabilizar();
+  ui.documento.getElementById('selEstudiante').value = 'EST-FICT-S2A-01';
+  ui.documento.getElementById('selEstudiante').dispatchEvent({ type: 'change' });
+  for (const k of ['a', 'b', 'c', 'd', ' ']) ui.documento.dispatchKeydown(k);
+
+  ctx.fijarFalloEscrituraRespuestas(true);
+  ui.documento.getElementById('btnRevisarEnviar').click();
+  ui.documento.getElementById('btnConfirmarGuardar').click();
+  /* Esperar el backoff de reintento automático (350 ms) */
+  await new Promise(r => setTimeout(r, 420));
+  await ui.estabilizar(8);
+
+  assert.equal(ui.documento.getElementById('zonaExito').classList.contains('hidden'), true, 'Prohibido mostrar éxito falso');
+  assert.equal(ui.documento.getElementById('zonaMensajes').classList.contains('hidden'), false);
+  assert.equal(ui.documento.getElementById('selEstudiante').value, 'EST-FICT-S2A-01', 'Estudiante debe conservarse para reintentar');
+  assert.equal(ui.documento.getElementById('pillPendientes').textContent, '0 pendientes · Lista', 'Respuestas deben conservarse');
+  assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(), 1);
+
+  /* Restaurar almacenamiento y reintentar desde UI con el mismo borrador */
+  ctx.fijarFalloEscrituraRespuestas(false);
+  ui.documento.getElementById('btnRevisarEnviar').click();
+  ui.documento.getElementById('btnConfirmarGuardar').click();
+  await ui.estabilizar(10);
+  assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(), 2);
+  assert.equal(ui.documento.getElementById('zonaExito').classList.contains('hidden'), false);
+
+  /* Reintento idempotente directo en servidor con la misma solicitudId y carga para S2A-02 */
+  const p2 = { ...basePayload, estudianteId: 'EST-FICT-S2A-02', solicitudId: 'SOL-IDEMP-2026' };
+  const primero = ctx.motor.guardarRespuestasDigitacion(p2);
+  assert.equal(primero.ok, true);
+  assert.equal(primero.idempotentReplay, false);
+
+  const repetidoIgual = ctx.motor.guardarRespuestasDigitacion(p2);
+  assert.equal(repetidoIgual.ok, true);
+  assert.equal(repetidoIgual.idempotentReplay, true);
+  assert.equal(repetidoIgual.registroId, primero.registroId);
+  assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(), 3, 'No debe duplicar fila en reintento idempotente');
+
+  /* Mismo solicitudId con respuestas distintas -> conflicto */
+  const repetidoAlterado = ctx.motor.guardarRespuestasDigitacion({ ...p2, respuestas: ['D', 'D', 'D', 'D', 'D'] });
+  assert.equal(repetidoAlterado.ok, false);
+  assert.equal(repetidoAlterado.codigo, 'SOLICITUD_CONFLICTO');
+
+  /* Envío duplicado del mismo estudiante y evaluación con nuevo solicitudId -> rechazado sin sobrescribir */
+  const duplicado = ctx.motor.guardarRespuestasDigitacion({
+    ...p2,
+    solicitudId: 'SOL-NUEVA-DISTINTA',
+    respuestas: ['D', 'C', 'B', 'A', 'A']
+  });
+  assert.equal(duplicado.ok, false);
+  assert.equal(duplicado.codigo, 'REGISTRO_DUPLICADO');
+  const jsonAlmacenado = ctx.libro.getSheetByName('RESPUESTAS').getRange(3, 17, 1, 1).getValues()[0][0];
+  assert.equal(jsonAlmacenado, JSON.stringify(p2.respuestas), 'Prohibido sobrescribir el registro original');
+
+  /* Sesión cerrada rechaza nuevos envíos */
+  assert.equal(ctx.motor.cerrarSesionDigitacion({ adminToken, sesionId }).ok, true);
+  const trasCierre = ctx.motor.guardarRespuestasDigitacion({
+    ...basePayload,
+    seccion: 'B',
+    estudianteId: 'EST-FICT-S2B-01',
+    solicitudId: 'SOL-TRAS-CIERRE'
+  });
+  assert.equal(trasCierre.ok, false);
+  assert.equal(trasCierre.codigo, 'SESION_CERRADA');
+
+  /* Sesión expirada por reloj de servidor rechaza nuevos envíos */
+  const sesCorta = ctx.motor.crearSesionDigitacion({ adminToken, anioLectivo: '2026', duracionMin: 15 });
+  ctx.avanzarTiempoMs(16 * 60 * 1000);
+  const trasExpirar = ctx.motor.validarSesionDigitacion({ sesionToken: sesCorta.sesionToken });
+  assert.equal(trasExpirar.ok, false);
+  assert.equal(trasExpirar.codigo, 'SESION_EXPIRADA');
+});
+
+test('7. Operaciones concurrentes simuladas (15 estaciones AIP, contención LockService y carrera de duplicados)', async () => {
+  /* Nota: simulación local contra el motor ECRE; la concurrencia real sobre Apps Script se validará en el AIP. */
+  const ctx = crearEntornoAppsScriptSintetico();
+  const { sesionToken } = sembrarBaseFicticiaCompleta(ctx);
+
+  const shPadron = ctx.libro.getSheetByName('PADRON');
+  for (let i = 1; i <= 15; i++) {
+    const id = `EST-AIP15-${String(i).padStart(2, '0')}`;
+    shPadron.appendRow([id, `FICT-AIP-${i}`, `APELLIDO_${i}`, `Estudiante ${i}`, 'SECUNDARIA', '5', 'ÚNICA', i + 1, 'ACTIVO', '2026', '2026-04-01']);
+  }
+
+  /* Contención de LockService: mientras está tomado, responde SERVIDOR_OCUPADO (retryable: true) */
+  ctx.fijarBloqueoOcupado(true);
+  const enContencion = ctx.motor.guardarRespuestasDigitacion({
+    sesionToken,
+    solicitudId: 'SOL-CONTENCION-PC01',
+    evaluacionId: 'EV-2026-SAL-S5-MAT',
+    etapa: 'SALIDA',
+    nivel: 'SECUNDARIA',
+    grado: '5',
+    seccion: 'ÚNICA',
+    areaCodigo: 'MAT',
+    estudianteId: 'EST-AIP15-01',
+    estacion: 'PC-01',
+    respuestas: new Array(12).fill('A')
+  });
+  assert.equal(enContencion.ok, false);
+  assert.equal(enContencion.retryable, true);
+  assert.equal(enContencion.codigo, 'SERVIDOR_OCUPADO');
+  ctx.fijarBloqueoOcupado(false);
+
+  /* 15 envíos de las 15 PC + 1 intento simultáneo duplicado sobre EST-AIP15-07 desde otra PC */
+  const tareas = [];
+  for (let pc = 1; pc <= 15; pc++) {
+    const num = String(pc).padStart(2, '0');
+    const alts = ['A', 'B', 'C', 'D', 'BLANCO'];
+    const respuestas = Array.from({ length: 12 }, (_, q) => alts[(pc + q) % alts.length]);
+    tareas.push(Promise.resolve().then(() => ctx.motor.guardarRespuestasDigitacion({
+      sesionToken,
+      solicitudId: `SOL-LOTE15-PC${num}`,
+      evaluacionId: 'EV-2026-SAL-S5-MAT',
+      etapa: 'SALIDA',
+      nivel: 'SECUNDARIA',
+      grado: '5',
+      seccion: 'ÚNICA',
+      areaCodigo: 'MAT',
+      estudianteId: `EST-AIP15-${num}`,
+      estacion: `PC-${num}`,
+      respuestas
+    })));
+  }
+  tareas.push(Promise.resolve().then(() => ctx.motor.guardarRespuestasDigitacion({
+    sesionToken,
+    solicitudId: 'SOL-CARRERA-DUPLICADA-PC15',
+    evaluacionId: 'EV-2026-SAL-S5-MAT',
+    etapa: 'SALIDA',
+    nivel: 'SECUNDARIA',
+    grado: '5',
+    seccion: 'ÚNICA',
+    areaCodigo: 'MAT',
+    estudianteId: 'EST-AIP15-07',
+    estacion: 'PC-15',
+    respuestas: new Array(12).fill('D')
+  })));
+
+  const resultados = await Promise.all(tareas);
+  const exitosos = resultados.filter(r => r.ok);
+  const rechazadosDup = resultados.filter(r => !r.ok && r.codigo === 'REGISTRO_DUPLICADO');
+
+  assert.equal(exitosos.length, 15, 'Las 15 estaciones con estudiantes distintos deben almacenarse íntegras');
+  assert.equal(rechazadosDup.length, 1, 'El intento concurrente sobre el mismo estudiante debe rechazarse');
+  assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(), 16); /* 1 encabezado + 15 registros */
+});
+
+test('8. Accesibilidad, diseño responsive, objetivos táctiles >= 44 px y aislamiento total respecto del sistema en producción', () => {
+  const menuHtml = fs.readFileSync(path.join(ROOT, 'ecre/apps-script/Menu.html'), 'utf8');
+  const digHtml = fs.readFileSync(path.join(ROOT, 'ecre/apps-script/Digitacion.html'), 'utf8');
+  const demoHtml = fs.readFileSync(path.join(ROOT, 'ecre/index.html'), 'utf8');
+
+  for (const [nombre, fuente] of [['Menu.html', menuHtml], ['Digitacion.html', digHtml], ['index.html', demoHtml]]) {
+    assert.match(fuente, /<meta name="viewport" content="width=device-width, initial-scale=1\.0">/, `${nombre}: viewport móvil`);
+    assert.match(fuente, /min-height:\s*44px/, `${nombre}: objetivos táctiles mínimos de 44px`);
+    assert.match(fuente, /@media\s*\(max-width:/, `${nombre}: reglas responsive móviles`);
+  }
+
+  /* Accesibilidad en Digitacion.html: labels asociados, progressbar, diálogos modales y regiones aria-live */
+  assert.match(digHtml, /role="progressbar"/);
+  assert.match(digHtml, /role="dialog"\s+aria-modal="true"/);
+  assert.match(digHtml, /aria-live="polite"/);
+  assert.match(digHtml, /aria-live="assertive"/);
+  for (const idControl of ['inputCodigoSesion', 'inputEstacionInicial', 'selEtapa', 'selNivel', 'selArea', 'selGrado', 'selSeccion', 'selEstacion', 'selEstudiante']) {
+    assert.match(digHtml, new RegExp(`for="${idControl}"`), `Falta <label for="${idControl}">`);
+    assert.match(digHtml, new RegExp(`id="${idControl}"`), `Falta control id="${idControl}"`);
+  }
+
+  /* En móvil, el panel de progreso no usa sticky permanente (solo en escritorio >= 1024px) */
+  assert.match(digHtml, /@media\s*\(min-width:\s*1024px\)\s*\{\s*\.progress-panel\s*\{\s*position:\s*sticky;/);
+
+  /* Verificación estricta de restricciones: cero modificaciones fuera de ecre/, docs/ y tests/ecre-fase-01.test.cjs */
+  const archivosModificados = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' })
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map(linea => linea.slice(3).trim());
+
+  for (const ruta of archivosModificados) {
+    const permitido =
+      ruta === 'ecre' ||
+      ruta.startsWith('ecre/') ||
+      ruta.startsWith('docs/ecre-') ||
+      ruta.startsWith('docs/demos/ecre-') ||
+      ruta === 'tests/ecre-fase-01.test.cjs';
+    assert.equal(permitido, true, `Archivo fuera del alcance aislado de ECRE modificado: ${ruta}`);
+  }
+});
+
+test('9. Entorno de demostración sintético opera aislado, simula fallos sin falso éxito y se desactiva en dominios de Google', async () => {
+  const codigoDemo = fs.readFileSync(path.join(ROOT, 'ecre/demo/ecre-demo-bridge.js'), 'utf8');
+
+  /* En dominio Google real no debe inyectar objeto google.script.run sintético */
+  const winGoogle = { location: { hostname: 'n-xyz.googleusercontent.com' } };
+  winGoogle.window = winGoogle;
+  vm.runInNewContext(codigoDemo, winGoogle);
+  assert.equal(winGoogle.google, undefined);
+
+  /* En entorno local monta adaptador sintético completo */
+  const store = new Map();
+  const winLocal = {
+    location: { hostname: 'localhost' },
+    localStorage: {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: k => { store.delete(k); }
+    },
+    setTimeout
+  };
+  winLocal.window = winLocal;
+  vm.runInNewContext(codigoDemo, winLocal);
+  assert.ok(winLocal.google && winLocal.google.script && winLocal.google.script.run);
+
+  const invocarDemo = (metodo, payload) => new Promise((resolve, reject) => {
+    winLocal.google.script.run
+      .withSuccessHandler(resolve)
+      .withFailureHandler(reject)[metodo](payload);
+  });
+
+  const sesion = await invocarDemo('ecreValidarSesionDigitacion', { sesionToken: winLocal.__ECRE_DEMO_TOKEN_ACTIVO__ });
+  assert.equal(sesion.ok, true);
+  assert.ok(sesion.evaluaciones.length >= 10);
+
+  const aula = await invocarDemo('ecreListarEstudiantesDigitacion', {
+    sesionToken: winLocal.__ECRE_DEMO_TOKEN_ACTIVO__,
+    nivel: 'SECUNDARIA',
+    grado: '2',
+    seccion: 'A'
+  });
+  assert.equal(aula.ok, true);
+  assert.ok(aula.estudiantes.every(e => e.estudianteId.startsWith('EST-DEMO-')));
+
+  /* Simular error de almacenamiento en demo */
+  winLocal.__ECRE_DEMO_CONTROL__.fijarFalloSimulado('STORAGE_ERROR');
+  const fallo = await invocarDemo('ecreGuardarRespuestasDigitacion', {
+    sesionToken: winLocal.__ECRE_DEMO_TOKEN_ACTIVO__,
+    solicitudId: 'SOL-DEMO-0001',
+    evaluacionId: 'ECRE-2026-ENT-SEC-2-MAT',
+    etapa: 'ENTRADA',
+    nivel: 'SECUNDARIA',
+    grado: '2',
+    seccion: 'A',
+    areaCodigo: 'MAT',
+    estudianteId: 'EST-DEMO-S2A-01',
+    estacion: 'PC-01',
+    respuestas: new Array(10).fill('A')
+  });
+  assert.equal(fallo.ok, false);
+  assert.equal(fallo.codigo, 'ERROR_ALMACENAMIENTO');
+
+  /* Desactivar fallo y confirmar guardado real en almacén sintético */
+  winLocal.__ECRE_DEMO_CONTROL__.fijarFalloSimulado('');
+  const guardado = await invocarDemo('ecreGuardarRespuestasDigitacion', {
+    sesionToken: winLocal.__ECRE_DEMO_TOKEN_ACTIVO__,
+    solicitudId: 'SOL-DEMO-0001',
+    evaluacionId: 'ECRE-2026-ENT-SEC-2-MAT',
+    etapa: 'ENTRADA',
+    nivel: 'SECUNDARIA',
+    grado: '2',
+    seccion: 'A',
+    areaCodigo: 'MAT',
+    estudianteId: 'EST-DEMO-S2A-01',
+    estacion: 'PC-01',
+    respuestas: ['A', 'B', 'C', 'D', 'BLANCO', 'A', 'B', 'C', 'D', 'BLANCO']
+  });
+  assert.equal(guardado.ok, true);
+  assert.equal(guardado.conteoMarcadas, 8);
+  assert.equal(guardado.conteoBlanco, 2);
+});

@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ECRE — Menú Principal · I.E. N.° 22375 Santa Rosa</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --brand: #1e3a8a;
+      --brand-dark: #172554;
+      --accent-rosa: #9f1239;
+      --entrada: #0369a1;
+      --entrada-bg: #f0f9ff;
+      --proceso: #b45309;
+      --proceso-bg: #fffbeb;
+      --salida: #047857;
+      --salida-bg: #ecfdf5;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --radius: 14px;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    .demo-banner {
+      display: none;
+      background: #7c2d12;
+      color: #ffedd5;
+      padding: 8px 16px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-align: center;
+      border-bottom: 2px solid #fdba74;
+    }
+    .demo-banner.visible { display: block; }
+    .demo-banner a { color: #fed7aa; text-decoration: underline; margin-left: 8px; }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+    .inst-header {
+      background: linear-gradient(135deg, var(--brand-dark) 0%, var(--brand) 65%, #1d4ed8 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 24px 24px 20px;
+      box-shadow: 0 10px 25px rgba(30, 58, 138, 0.18);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 4px solid var(--accent-rosa);
+    }
+    .inst-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .inst-school {
+      margin: 8px 0 2px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .inst-title {
+      margin: 0;
+      font-size: 2.1rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+    }
+    .inst-subtitle {
+      margin: 4px 0 0;
+      font-size: 1rem;
+      color: #dbeafe;
+      font-weight: 500;
+    }
+    .year-box {
+      background: rgba(15, 23, 42, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 210px;
+    }
+    .year-box label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #bfdbfe;
+      font-weight: 700;
+    }
+    .year-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .year-controls input {
+      width: 96px;
+      min-height: 44px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 1rem;
+      font-weight: 800;
+      text-align: center;
+      padding: 6px 8px;
+    }
+    .btn {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    .btn:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid #38bdf8;
+      outline-offset: 2px;
+    }
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-light {
+      background: #ffffff;
+      color: var(--brand-dark);
+    }
+    .btn-light:hover:not(:disabled) { background: #eff6ff; }
+    .btn-primary {
+      background: var(--brand);
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--brand-dark); }
+    .btn-outline {
+      background: #ffffff;
+      color: var(--ink);
+      border-color: var(--border);
+    }
+    .btn-outline:hover:not(:disabled) { background: var(--surface-alt); border-color: #94a3b8; }
+    .btn-danger {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+    .status-strip {
+      margin-top: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: #e0f2fe;
+      color: #075985;
+    }
+    .status-pill.warn { background: #fef3c7; color: #92400e; }
+    .status-pill.error { background: #fee2e2; color: #991b1b; }
+    .auth-card {
+      max-width: 480px;
+      margin: 28px auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+    .auth-card h2 { margin: 0 0 8px; font-size: 1.25rem; }
+    .auth-card p { margin: 0 0 16px; color: var(--muted); font-size: 0.92rem; }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #334155;
+    }
+    .field input, .field select {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+      background: #ffffff;
+      color: var(--ink);
+    }
+    .section-heading {
+      margin: 26px 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .section-heading h2 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .section-heading span {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .stage-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .stage-card.entrada { border-top: 6px solid var(--entrada); }
+    .stage-card.proceso { border-top: 6px solid var(--proceso); }
+    .stage-card.salida { border-top: 6px solid var(--salida); }
+    .stage-tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .entrada .stage-tag { background: var(--entrada-bg); color: var(--entrada); }
+    .proceso .stage-tag { background: var(--proceso-bg); color: var(--proceso); }
+    .salida .stage-tag { background: var(--salida-bg); color: var(--salida); }
+    .stage-title {
+      margin: 10px 0 4px;
+      font-size: 1.4rem;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+    }
+    .stage-desc {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+      font-weight: 600;
+    }
+    .stage-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--surface-alt);
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.85rem;
+    }
+    .stage-metrics strong {
+      display: block;
+      font-size: 1.15rem;
+      color: var(--ink);
+    }
+    .stage-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .stage-actions .btn { flex: 1 1 auto; }
+    .secondary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .sec-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .sec-card.pending {
+      background: #f8fafc;
+      border-style: dashed;
+    }
+    .sec-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .sec-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .sec-desc {
+      margin: 6px 0 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .badge-pending {
+      white-space: nowrap;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .badge-active {
+      white-space: nowrap;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #dcfce7;
+      color: #166534;
+    }
+    .workspace-panel {
+      margin-top: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .workspace-panel h3 {
+      margin: 0 0 6px;
+      font-size: 1.1rem;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .token-result {
+      margin-top: 14px;
+      background: #ecfdf5;
+      border: 1px solid #6ee7b7;
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: none;
+    }
+    .token-result.visible { display: block; }
+    .token-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 1.15rem;
+      font-weight: 800;
+      background: #ffffff;
+      border: 1px solid #10b981;
+      padding: 6px 12px;
+      border-radius: 8px;
+      display: inline-block;
+      margin: 6px 0;
+      color: #065f46;
+    }
+    .sessions-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 0.88rem;
+    }
+    .sessions-table th, .sessions-table td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .sessions-table th {
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+    }
+    .hidden { display: none !important; }
+    @media (max-width: 900px) {
+      .stage-grid, .secondary-grid { grid-template-columns: 1fr; }
+      .inst-header { padding: 18px 16px; }
+      .inst-title { font-size: 1.75rem; }
+      .year-box { width: 100%; }
+      .sessions-table { display: block; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div id="demoBanner" class="demo-banner" role="region" aria-label="Aviso de entorno de demostración">
+    ENTORNO DE DEMOSTRACIÓN — DATOS SINTÉTICOS FICTICIOS (Sin conexión a padrón ni Google Sheets institucional real)
+    <a href="../index.html">Portal de demostración</a>
+  </div>
+
+  <main class="container">
+    <header class="inst-header">
+      <div>
+        <span class="inst-badge">MÓDULO INSTITUCIONAL INDEPENDIENTE</span>
+        <p id="instNombre" class="inst-school">I.E. N.° 22375 — Santa Rosa</p>
+        <h1 id="instTitulo" class="inst-title">ECRE</h1>
+        <p id="instSubtitulo" class="inst-subtitle">Evaluación Censal Regional de Estudiantes</p>
+      </div>
+      <div class="year-box">
+        <label for="inputAnioLectivo">Año académico configurable</label>
+        <div class="year-controls">
+          <input id="inputAnioLectivo" type="number" min="2024" max="2100" step="1" value="2026" aria-label="Año académico">
+          <button id="btnGuardarAnio" type="button" class="btn btn-light" disabled>Aplicar</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="status-strip" role="status" aria-live="polite">
+      <div>
+        <span id="estadoConexionBadge" class="status-pill warn">Verificando autorización…</span>
+        <span id="estadoMensaje" style="margin-left:8px;">Conectando con el servicio ECRE…</span>
+      </div>
+      <div id="resumenTotales" class="hidden" style="font-weight:600;color:#334155;"></div>
+    </div>
+
+    <!-- Vista de acceso administrativo separado de digitación -->
+    <section id="panelAccesoAdmin" class="auth-card hidden" aria-labelledby="tituloAccesoAdmin">
+      <h2 id="tituloAccesoAdmin">Acceso Administrativo ECRE</h2>
+      <p>Este panel está separado del formulario de digitación de estudiantes. Ingrese la clave administrativa configurada en el proyecto Apps Script.</p>
+      <form id="formAccesoAdmin">
+        <div class="field">
+          <label for="inputClaveAdmin">Clave administrativa ECRE</label>
+          <input id="inputClaveAdmin" type="password" autocomplete="current-password" required placeholder="Ingrese la clave administrativa">
+        </div>
+        <button id="btnIngresarAdmin" type="submit" class="btn btn-primary" style="width:100%;">Ingresar al Menú Principal</button>
+      </form>
+      <p id="hintDemoAdmin" class="hidden" style="margin-top:12px;margin-bottom:0;padding:10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;color:#9a3412;font-size:0.84rem;">
+        <strong>Modo demostración:</strong> Clave sintética de prueba: <code>DEMO-ECRE-22375</code>
+      </p>
+    </section>
+
+    <!-- Contenido principal una vez autenticado en servidor -->
+    <div id="contenidoMenuPrincipal" class="hidden">
+      <div class="section-heading">
+        <h2>Etapas de Evaluación ECRE</h2>
+        <span>Seleccione una etapa para gestionar sesiones temporales de digitación en el AIP</span>
+      </div>
+
+      <section class="stage-grid" aria-label="Etapas principales ECRE">
+        <article class="stage-card entrada" data-etapa="ENTRADA">
+          <div>
+            <span class="stage-tag">Etapa 1</span>
+            <h3 class="stage-title">ENTRADA</h3>
+            <p class="stage-desc">Diagnóstica</p>
+          </div>
+          <div class="stage-metrics">
+            <div>Evaluaciones hab.<strong id="metricEvalENTRADA">0</strong></div>
+            <div>Exámenes reg.<strong id="metricRegENTRADA">0</strong></div>
+          </div>
+          <div class="stage-actions">
+            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="ENTRADA">Habilitar sesión AIP</button>
+            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="ENTRADA">Ir a digitación</button>
+          </div>
+        </article>
+
+        <article class="stage-card proceso" data-etapa="PROCESO">
+          <div>
+            <span class="stage-tag">Etapa 2</span>
+            <h3 class="stage-title">PROCESO</h3>
+            <p class="stage-desc">Seguimiento</p>
+          </div>
+          <div class="stage-metrics">
+            <div>Evaluaciones hab.<strong id="metricEvalPROCESO">0</strong></div>
+            <div>Exámenes reg.<strong id="metricRegPROCESO">0</strong></div>
+          </div>
+          <div class="stage-actions">
+            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="PROCESO">Habilitar sesión AIP</button>
+            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="PROCESO">Ir a digitación</button>
+          </div>
+        </article>
+
+        <article class="stage-card salida" data-etapa="SALIDA">
+          <div>
+            <span class="stage-tag">Etapa 3</span>
+            <h3 class="stage-title">SALIDA</h3>
+            <p class="stage-desc">Evaluación final</p>
+          </div>
+          <div class="stage-metrics">
+            <div>Evaluaciones hab.<strong id="metricEvalSALIDA">0</strong></div>
+            <div>Exámenes reg.<strong id="metricRegSALIDA">0</strong></div>
+          </div>
+          <div class="stage-actions">
+            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="SALIDA">Habilitar sesión AIP</button>
+            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="SALIDA">Ir a digitación</button>
+          </div>
+        </article>
+      </section>
+
+      <div class="section-heading">
+        <h2>Accesos Secundarios y Gestión</h2>
+        <span>Las funciones previstas para etapas siguientes se indican explícitamente como pendientes</span>
+      </div>
+
+      <section class="secondary-grid" aria-label="Accesos secundarios ECRE">
+        <article class="sec-card pending">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Registro de resultados</h3>
+              <span class="badge-pending">Pendiente</span>
+            </div>
+            <p class="sec-desc">Calificación automática mediante claves de respuestas y consolidado por aula. Previsto para fase posterior.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-pendiente" data-modulo="Registro de resultados" aria-disabled="true">Pendiente de implementación</button>
+        </article>
+
+        <article class="sec-card pending">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Estadísticas</h3>
+              <span class="badge-pending">Pendiente</span>
+            </div>
+            <p class="sec-desc">Distribución de niveles de logro e indicadores porcentuales por competencia y ítem. Previsto para fase posterior.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-pendiente" data-modulo="Estadísticas" aria-disabled="true">Pendiente de implementación</button>
+        </article>
+
+        <article class="sec-card pending">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Comparativo ECRE</h3>
+              <span class="badge-pending">Pendiente</span>
+            </div>
+            <p class="sec-desc">Progresión longitudinal Entrada — Proceso — Salida por grado y área. Previsto para fase posterior.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-pendiente" data-modulo="Comparativo ECRE" aria-disabled="true">Pendiente de implementación</button>
+        </article>
+
+        <article class="sec-card">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Configuración</h3>
+              <span class="badge-active">Fase 1 activa</span>
+            </div>
+            <p class="sec-desc">Inicialización idempotente del esquema ECRE_IE22375, año académico y sesiones temporales para las 15 PC del AIP.</p>
+          </div>
+          <button id="btnMostrarConfig" type="button" class="btn btn-outline">Abrir configuración base</button>
+        </article>
+
+        <article class="sec-card pending">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Reportes institucionales</h3>
+              <span class="badge-pending">Pendiente</span>
+            </div>
+            <p class="sec-desc">Transformador para aplicativos DRE/UGEL e informes exportables para Dirección. Previsto para fase posterior.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-pendiente" data-modulo="Reportes institucionales" aria-disabled="true">Pendiente de implementación</button>
+        </article>
+
+        <article class="sec-card">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Guardar y sincronizar</h3>
+              <span class="badge-active">Operativo</span>
+            </div>
+            <p class="sec-desc">Sincroniza estado de evaluaciones, año activo y conteos verificados directamente con el libro ECRE_IE22375.</p>
+          </div>
+          <button id="btnSincronizar" type="button" class="btn btn-primary">Guardar y sincronizar ahora</button>
+        </article>
+      </section>
+
+      <div id="avisoModuloPendiente" class="workspace-panel hidden" role="status" aria-live="polite"></div>
+
+      <!-- Panel operativo de Configuración Fase 1 y Sesiones de Digitación AIP -->
+      <section id="panelConfiguracion" class="workspace-panel" aria-labelledby="tituloGestionSesiones">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h3 id="tituloGestionSesiones">Autorización Temporal de Digitación (Aula de Innovación — 15 PC)</h3>
+            <p style="margin:0;color:var(--muted);font-size:0.9rem;">
+              Genere un código temporal limitado únicamente a la etapa y grupos que rendirán digitación. La interfaz de estudiantes no expone funciones administrativas ni claves.
+            </p>
+          </div>
+          <button id="btnInicializarEsquema" type="button" class="btn btn-outline">Inicializar / Verificar hojas ECRE_IE22375</button>
+        </div>
+
+        <form id="formNuevaSesion" class="form-grid">
+          <div class="field">
+            <label for="sesEtapa">Etapa autorizada</label>
+            <select id="sesEtapa">
+              <option value="ENTRADA">ENTRADA — Diagnóstica</option>
+              <option value="PROCESO">PROCESO — Seguimiento</option>
+              <option value="SALIDA">SALIDA — Evaluación final</option>
+              <option value="*">Todas las etapas habilitadas</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sesNivel">Nivel permitido</label>
+            <select id="sesNivel">
+              <option value="*">Primaria y Secundaria</option>
+              <option value="PRIMARIA">Solo Primaria</option>
+              <option value="SECUNDARIA">Solo Secundaria</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sesGrados">Grados (ej. * o 2,4)</label>
+            <input id="sesGrados" type="text" value="*" maxlength="30" aria-label="Grados permitidos">
+          </div>
+          <div class="field">
+            <label for="sesSecciones">Secciones (ej. * o A,B)</label>
+            <input id="sesSecciones" type="text" value="*" maxlength="30" aria-label="Secciones permitidas">
+          </div>
+          <div class="field">
+            <label for="sesDuracion">Vigencia (minutos)</label>
+            <input id="sesDuracion" type="number" min="15" max="480" value="120">
+          </div>
+          <div class="field" style="display:flex;align-items:flex-end;">
+            <button id="btnCrearSesion" type="submit" class="btn btn-primary" style="width:100%;">Generar código de sesión</button>
+          </div>
+        </form>
+
+        <div id="cajaNuevoToken" class="token-result" role="region" aria-live="polite">
+          <strong>Nueva sesión temporal creada y almacenada (solo hash SHA-256 en servidor):</strong><br>
+          <span id="textoNuevoToken" class="token-code"></span>
+          <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;">
+            <button id="btnCopiarToken" type="button" class="btn btn-outline">Copiar código</button>
+            <a id="linkAbrirConToken" href="#digitacion" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Abrir formulario de digitación con esta sesión</a>
+          </div>
+        </div>
+
+        <h4 style="margin:20px 0 6px;font-size:0.96rem;">Sesiones temporales abiertas en el año activo</h4>
+        <table class="sessions-table" aria-label="Sesiones de digitación activas">
+          <thead>
+            <tr>
+              <th>ID Sesión</th>
+              <th>Código (prefijo)</th>
+              <th>Etapa / Nivel / Grupo</th>
+              <th>Expira (hora servidor)</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="tablaSesionesBody">
+            <tr><td colspan="5" style="color:var(--muted);">Sin sesiones abiertas cargadas.</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_ADMIN_KEY = 'ecre_admin_token_v1';
+      var adminToken = sessionStorage.getItem(STORAGE_ADMIN_KEY) || '';
+      var ultimoEstado = null;
+      var ultimoTokenDigitacion = '';
+
+      function qs(id) { return document.getElementById(id); }
+
+      function esModoDemoPermitido() {
+        var params = new URLSearchParams(window.location.search || '');
+        var host = String(window.location.hostname || '').toLowerCase();
+        var enGoogle = host.indexOf('script.google.com') !== -1 || host.indexOf('googleusercontent.com') !== -1;
+        return params.get('demo') === '1' && !enGoogle && !(window.google && window.google.script && window.google.script.run);
+      }
+
+      function asegurarTransporte(callback) {
+        if (window.google && window.google.script && window.google.script.run) {
+          callback(null);
+          return;
+        }
+        if (!esModoDemoPermitido()) {
+          callback(new Error('Esta interfaz administrativa requiere ejecutarse desde la Web App de Google Apps Script (o activar ?demo=1 en entorno local).'));
+          return;
+        }
+        qs('demoBanner').classList.add('visible');
+        qs('hintDemoAdmin').classList.remove('hidden');
+        var script = document.createElement('script');
+        script.src = '../demo/ecre-demo-bridge.js';
+        script.onload = function () { callback(null); };
+        script.onerror = function () { callback(new Error('No se pudo cargar el puente de demostración sintética.')); };
+        document.head.appendChild(script);
+      }
+
+      function llamarServidor(metodo, payload) {
+        return new Promise(function (resolve, reject) {
+          if (!(window.google && window.google.script && window.google.script.run)) {
+            reject(new Error('Servicio Apps Script no disponible.'));
+            return;
+          }
+          var runner = window.google.script.run
+            .withSuccessHandler(function (res) { resolve(res); })
+            .withFailureHandler(function (err) { reject(err || new Error('Error de comunicación con Apps Script.')); });
+          if (typeof runner[metodo] !== 'function') {
+            reject(new Error('Método no disponible en el servidor: ' + metodo));
+            return;
+          }
+          runner[metodo](payload || {});
+        });
+      }
+
+      function informarEstado(texto, tipo) {
+        var badge = qs('estadoConexionBadge');
+        badge.className = 'status-pill' + (tipo === 'error' ? ' error' : tipo === 'warn' ? ' warn' : '');
+        badge.textContent = tipo === 'error' ? 'Atención' : tipo === 'warn' ? 'Pendiente' : 'Sincronizado';
+        qs('estadoMensaje').textContent = texto;
+      }
+
+      function urlDigitacion(etapaOpcional, tokenOpcional) {
+        var params = new URLSearchParams(window.location.search || '');
+        var esDemo = params.get('demo') === '1';
+        var base = esDemo ? ('Digitacion.html?demo=1') : (window.location.pathname + '?vista=digitacion');
+        var hashParts = [];
+        if (tokenOpcional) hashParts.push('sesion=' + encodeURIComponent(tokenOpcional));
+        if (etapaOpcional && etapaOpcional !== '*') hashParts.push('etapa=' + encodeURIComponent(etapaOpcional));
+        return base + (hashParts.length ? ('#' + hashParts.join('&')) : '');
+      }
+
+      function pintarEstadoMenu(res) {
+        ultimoEstado = res;
+        qs('panelAccesoAdmin').classList.add('hidden');
+        qs('contenidoMenuPrincipal').classList.remove('hidden');
+        qs('btnGuardarAnio').disabled = false;
+
+        var inst = res.institucion || {};
+        qs('instNombre').textContent = inst.nombre || 'I.E. N.° 22375 — Santa Rosa';
+        qs('instTitulo').textContent = inst.titulo || 'ECRE';
+        qs('instSubtitulo').textContent = inst.subtitulo || 'Evaluación Censal Regional de Estudiantes';
+        qs('inputAnioLectivo').value = inst.anioLectivo || String(new Date().getFullYear());
+
+        var rEtapas = res.resumenEtapas || {};
+        ['ENTRADA', 'PROCESO', 'SALIDA'].forEach(function (et) {
+          var dato = rEtapas[et] || { evaluaciones: 0, registros: 0 };
+          qs('metricEval' + et).textContent = String(dato.evaluaciones || 0);
+          qs('metricReg' + et).textContent = String(dato.registros || 0);
+        });
+
+        var tot = res.totales || { estudiantesActivos: 0, evaluacionesAnio: 0, respuestasRegistradas: 0, sesionesAbiertas: 0 };
+        var resumenEl = qs('resumenTotales');
+        resumenEl.classList.remove('hidden');
+        resumenEl.textContent =
+          'Año ' + (inst.anioLectivo || '') + ' · ' +
+          tot.evaluacionesAnio + ' evaluaciones · ' +
+          tot.respuestasRegistradas + ' exámenes almacenados · ' +
+          tot.sesionesAbiertas + ' sesiones abiertas';
+
+        var tbody = qs('tablaSesionesBody');
+        tbody.textContent = '';
+        var sesiones = res.sesionesActivas || [];
+        if (!res.inicializada) {
+          informarEstado('El libro ECRE_IE22375 aún requiere inicialización de hojas. Use «Inicializar / Verificar hojas».', 'warn');
+        } else {
+          informarEstado('Conectado a ECRE_IE22375 · Hora servidor: ' + (res.fechaHoraServidor || ''), 'ok');
+        }
+
+        if (sesiones.length === 0) {
+          var trVacia = document.createElement('tr');
+          var tdVacia = document.createElement('td');
+          tdVacia.colSpan = 5;
+          tdVacia.style.color = '#64748b';
+          tdVacia.textContent = 'No hay sesiones temporales de digitación abiertas para el año seleccionado.';
+          trVacia.appendChild(tdVacia);
+          tbody.appendChild(trVacia);
+          return;
+        }
+
+        sesiones.forEach(function (s) {
+          var tr = document.createElement('tr');
+          var cols = [
+            s.sesionId,
+            s.codigoPrefijo,
+            s.etapasPermitidas + ' · ' + s.nivelesPermitidos + ' · Grados:' + s.gradosPermitidos + ' · Sec:' + s.seccionesPermitidas,
+            s.expiraEn
+          ];
+          cols.forEach(function (val) {
+            var td = document.createElement('td');
+            td.textContent = val;
+            tr.appendChild(td);
+          });
+          var tdAcc = document.createElement('td');
+          var btnCerrar = document.createElement('button');
+          btnCerrar.type = 'button';
+          btnCerrar.className = 'btn btn-danger';
+          btnCerrar.style.minHeight = '38px';
+          btnCerrar.style.padding = '6px 12px';
+          btnCerrar.textContent = 'Cerrar sesión';
+          btnCerrar.addEventListener('click', function () { cerrarSesion(s.sesionId); });
+          tdAcc.appendChild(btnCerrar);
+          tr.appendChild(tdAcc);
+          tbody.appendChild(tr);
+        });
+      }
+
+      async function cargarMenu() {
+        try {
+          var res = await llamarServidor('ecreObtenerEstadoMenu', { adminToken: adminToken });
+          if (!res || !res.ok) {
+            if (res && res.codigo === 'ADMIN_NO_AUTORIZADO') {
+              adminToken = '';
+              sessionStorage.removeItem(STORAGE_ADMIN_KEY);
+              qs('contenidoMenuPrincipal').classList.add('hidden');
+              qs('panelAccesoAdmin').classList.remove('hidden');
+              informarEstado('Ingrese la clave administrativa para acceder al Menú Principal ECRE.', 'warn');
+              return;
+            }
+            informarEstado((res && res.mensaje) || 'No se pudo obtener el estado del menú.', 'error');
+            return;
+          }
+          pintarEstadoMenu(res);
+        } catch (err) {
+          informarEstado(err.message || 'Error al consultar el servidor.', 'error');
+        }
+      }
+
+      async function cerrarSesion(sesionId) {
+        informarEstado('Cerrando sesión ' + sesionId + '…', 'warn');
+        try {
+          var res = await llamarServidor('ecreCerrarSesionDigitacion', { adminToken: adminToken, sesionId: sesionId });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudo cerrar la sesión.', 'error');
+            return;
+          }
+          await cargarMenu();
+        } catch (err) {
+          informarEstado(err.message || 'Error al cerrar sesión.', 'error');
+        }
+      }
+
+      qs('formAccesoAdmin').addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        var clave = qs('inputClaveAdmin').value;
+        qs('btnIngresarAdmin').disabled = true;
+        informarEstado('Verificando credenciales administrativas en servidor…', 'warn');
+        try {
+          var res = await llamarServidor('ecreAutenticarAdmin', { clave: clave });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'Acceso administrativo denegado.', 'error');
+            return;
+          }
+          adminToken = res.adminToken;
+          sessionStorage.setItem(STORAGE_ADMIN_KEY, adminToken);
+          qs('inputClaveAdmin').value = '';
+          await cargarMenu();
+        } catch (err) {
+          informarEstado(err.message || 'Fallo de autenticación.', 'error');
+        } finally {
+          qs('btnIngresarAdmin').disabled = false;
+        }
+      });
+
+      qs('btnGuardarAnio').addEventListener('click', async function () {
+        var anio = String(qs('inputAnioLectivo').value || '').trim();
+        qs('btnGuardarAnio').disabled = true;
+        informarEstado('Guardando año académico ' + anio + ' en CONFIGURACION…', 'warn');
+        try {
+          var res = await llamarServidor('ecreGuardarConfiguracionAnio', { adminToken: adminToken, anioLectivo: anio });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudo actualizar el año.', 'error');
+            return;
+          }
+          await cargarMenu();
+        } catch (err) {
+          informarEstado(err.message || 'Error al actualizar el año.', 'error');
+        } finally {
+          qs('btnGuardarAnio').disabled = false;
+        }
+      });
+
+      qs('btnInicializarEsquema').addEventListener('click', async function () {
+        qs('btnInicializarEsquema').disabled = true;
+        informarEstado('Verificando e inicializando de forma idempotente las 6 hojas de ECRE_IE22375…', 'warn');
+        try {
+          var res = await llamarServidor('ecreInicializarBase', { adminToken: adminToken });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudo inicializar el esquema.', 'error');
+            return;
+          }
+          await cargarMenu();
+          informarEstado(
+            'Esquema verificado sin pérdida de datos. Hojas creadas: ' +
+            (res.hojasCreadas.length || 0) + ' · Verificadas: ' + (res.hojasVerificadas.length || 0),
+            'ok'
+          );
+        } catch (err) {
+          informarEstado(err.message || 'Error al inicializar esquema.', 'error');
+        } finally {
+          qs('btnInicializarEsquema').disabled = false;
+        }
+      });
+
+      qs('formNuevaSesion').addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        qs('btnCrearSesion').disabled = true;
+        informarEstado('Creando autorización temporal de digitación…', 'warn');
+        try {
+          var payload = {
+            adminToken: adminToken,
+            anioLectivo: String(qs('inputAnioLectivo').value || '').trim(),
+            etapasPermitidas: qs('sesEtapa').value,
+            nivelesPermitidos: qs('sesNivel').value,
+            gradosPermitidos: qs('sesGrados').value,
+            seccionesPermitidas: qs('sesSecciones').value,
+            duracionMin: Number(qs('sesDuracion').value) || 120,
+            descripcionAula: 'Aula de Innovación Pedagógica (15 PC)'
+          };
+          var res = await llamarServidor('ecreCrearSesionDigitacion', payload);
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudo crear la sesión.', 'error');
+            return;
+          }
+          ultimoTokenDigitacion = res.sesionToken;
+          qs('textoNuevoToken').textContent = res.sesionToken;
+          qs('linkAbrirConToken').href = urlDigitacion(payload.etapasPermitidas, res.sesionToken);
+          qs('cajaNuevoToken').classList.add('visible');
+          await cargarMenu();
+        } catch (err) {
+          informarEstado(err.message || 'Error al generar sesión.', 'error');
+        } finally {
+          qs('btnCrearSesion').disabled = false;
+        }
+      });
+
+      qs('btnCopiarToken').addEventListener('click', function () {
+        if (!ultimoTokenDigitacion || !navigator.clipboard) return;
+        navigator.clipboard.writeText(ultimoTokenDigitacion).then(function () {
+          informarEstado('Código de sesión copiado al portapapeles.', 'ok');
+        }).catch(function () {});
+      });
+
+      document.querySelectorAll('.btn-etapa-sesion').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var etapa = btn.getAttribute('data-etapa');
+          qs('sesEtapa').value = etapa;
+          qs('panelConfiguracion').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          qs('sesNivel').focus();
+        });
+      });
+
+      document.querySelectorAll('.btn-abrir-digitacion').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var etapa = btn.getAttribute('data-etapa');
+          var destino = urlDigitacion(etapa, ultimoTokenDigitacion);
+          window.open(destino, '_blank', 'noopener');
+        });
+      });
+
+      document.querySelectorAll('.btn-pendiente').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var modulo = btn.getAttribute('data-modulo') || 'Módulo';
+          var aviso = qs('avisoModuloPendiente');
+          aviso.classList.remove('hidden');
+          aviso.textContent = '«' + modulo + '» se encuentra identificado como PENDIENTE conforme al alcance aprobado de ECRE 1.0 — Fase Inicial. No se simulan cálculos ni reportes inexistentes.';
+          aviso.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      });
+
+      qs('btnMostrarConfig').addEventListener('click', function () {
+        qs('panelConfiguracion').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      qs('btnSincronizar').addEventListener('click', async function () {
+        qs('btnSincronizar').disabled = true;
+        informarEstado('Sincronizando con ECRE_IE22375…', 'warn');
+        try {
+          await cargarMenu();
+        } finally {
+          qs('btnSincronizar').disabled = false;
+        }
+      });
+
+      asegurarTransporte(function (err) {
+        if (err) {
+          informarEstado(err.message, 'error');
+          return;
+        }
+        cargarMenu();
+      });
+    })();
+  </script>
+</body>
+</html>
