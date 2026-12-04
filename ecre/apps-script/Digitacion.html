@@ -1085,6 +1085,7 @@
         }
 
         var claveAula = [estado.huellaSesion, estado.nivel, estado.grado, estado.seccion].join('|');
+        estado.estudiantes = [];
         if (Array.isArray(estado.cacheAulas[claveAula])) {
           estado.estudiantes = estado.cacheAulas[claveAula];
           poblarOpcionesEstudiantesDOM();
@@ -1105,6 +1106,7 @@
             grado: estado.grado,
             seccion: estado.seccion
           });
+          if (claveAula !== [estado.huellaSesion, estado.nivel, estado.grado, estado.seccion].join('|')) return;
           if (!res || !res.ok) {
             sel.textContent = '';
             var optErr = document.createElement('option');
@@ -1268,7 +1270,8 @@
         estado.respuestas[numPregunta - 1] = valor;
         actualizarFilaDOM(numPregunta);
         actualizarIndicadores();
-        guardarBorradorTemporal();
+        if (tieneRespuestasSinGuardar()) guardarBorradorTemporal();
+        else limpiarBorradorTemporal();
 
         if (avanzarAutomatico && numPregunta < estado.evaluacion.cantidadPreguntas) {
           activarPregunta(numPregunta + 1, true);
@@ -1570,12 +1573,13 @@
           areaCodigo: borrador.areaCodigo
         });
 
-        if (!estado.evaluacion || estado.evaluacion.evaluacionId !== borrador.evaluacionId) {
-          limpiarBorradorTemporal();
-          return;
-        }
-        if (!Array.isArray(borrador.respuestas) || borrador.respuestas.length !== estado.evaluacion.cantidadPreguntas) {
-          limpiarBorradorTemporal();
+        var mismoContexto = ['etapa','nivel','grado','seccion','areaCodigo'].every(function(k){ return estado[k] === borrador[k]; });
+        var alumnoVigente = !borrador.estudianteId || estado.estudiantes.some(function(e){return e.estudianteId === borrador.estudianteId;});
+        if (!mismoContexto || !alumnoVigente || !estado.evaluacion || estado.evaluacion.evaluacionId !== borrador.evaluacionId ||
+            !Array.isArray(borrador.respuestas) || borrador.respuestas.length !== estado.evaluacion.cantidadPreguntas) {
+          qs('vistaFormulario').classList.add('hidden');
+          qs('vistaIngresoSesion').classList.remove('hidden');
+          mostrarAlerta('Borrador conservado. Verifique la conexión y vuelva a validar la sesión para recuperar el mismo examen y estudiante.', 'warn');
           return;
         }
 
