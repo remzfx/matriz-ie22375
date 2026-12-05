@@ -3,7 +3,7 @@
 'use strict';
 
 var ECRE_ESQUEMA_ = {
-  VERSION: '1.2.0',
+  VERSION: '1.3.0',
   LIBRO_SUGERIDO: 'ECRE_IE22375',
   HOJAS: {
     CONFIGURACION: [
@@ -17,7 +17,7 @@ var ECRE_ESQUEMA_ = {
       'EVALUACION_ID', 'ANIO_LECTIVO', 'ETAPA', 'NIVEL', 'GRADO',
       'SECCIONES_HABILITADAS', 'AREA_CODIGO', 'AREA_NOMBRE',
       'CANTIDAD_PREGUNTAS', 'ALTERNATIVAS', 'PERMITE_BLANCO',
-      'ESTADO', 'DESCRIPCION', 'ACTUALIZADO_EN'
+      'ESTADO', 'DESCRIPCION', 'ACTUALIZADO_EN', 'INSTRUMENTO_JSON', 'REEMPLAZA_ID'
     ],
     BLOQUES: ['BLOQUE_ID','EVALUACION_ID','CODIGO_BLOQUE','NOMBRE_BLOQUE','ORDEN','CANTIDAD_PREGUNTAS','ALTERNATIVAS','PERMITE_BLANCO','OBLIGATORIO','ESTADO','VERSION','ACTUALIZADO_EN'],
     RESPUESTAS: [
@@ -31,7 +31,7 @@ var ECRE_ESQUEMA_ = {
       'SESION_ID', 'TOKEN_HASH', 'CODIGO_PREFIJO', 'ANIO_LECTIVO',
       'ETAPAS_PERMITIDAS', 'NIVELES_PERMITIDOS', 'GRADOS_PERMITIDOS',
       'SECCIONES_PERMITIDAS', 'EVALUACIONES_PERMITIDAS', 'DESCRIPCION_AULA',
-      'ESTADO', 'CREADA_EN', 'EXPIRA_EN', 'CREADA_POR', 'CERRADA_EN'
+      'ESTADO', 'CREADA_EN', 'EXPIRA_EN', 'CREADA_POR', 'CERRADA_EN', 'INSTRUMENTOS_AUTORIZADOS'
     ],
     AUDITORIA: [
       'EVENTO_ID', 'FECHA_HORA_SERVIDOR', 'TIPO_EVENTO', 'ACTOR_TIPO',
@@ -79,6 +79,12 @@ function ecreConfigPorDefecto_(anio) {
         ]
       }
     }), 'JSON', 'Estructura configurable de niveles, grados y secciones', '', 'SISTEMA'],
+    ['PLANTILLAS_INSTRUMENTOS', JSON.stringify({
+      COM: [['LEC','Lectura',18], ['ESC','Escritura',7]],
+      MAT: [['C1','Cuadernillo 1',21], ['C2','Cuadernillo 2',21]],
+      DPCC: [['GENERAL','General',30]], CCSS: [['GENERAL','General',30]],
+      ING: [['GENERAL','General',30]], CYT: [['GENERAL','General',30]]
+    }), 'JSON', 'Plantillas iniciales editables de instrumentos', '', 'SISTEMA'],
     ['AREAS_CATALOGO', JSON.stringify([
       { codigo: 'MAT', nombre: 'Matemática', niveles: ['PRIMARIA', 'SECUNDARIA'] },
       { codigo: 'COM', nombre: 'Comunicación', niveles: ['PRIMARIA', 'SECUNDARIA'] },
@@ -89,16 +95,6 @@ function ecreConfigPorDefecto_(anio) {
     ]), 'JSON', 'Catálogo configurable de áreas participantes', '', 'SISTEMA']
   ];
 }
-
-/* Valores de partida. Las filas de BLOQUES son la configuración vigente. */
-var ECRE_BLOQUES_INICIALES_ = {
-  COM: [['LEC','Lectura',18], ['ESC','Escritura',7]],
-  MAT: [['C1','Cuadernillo 1',21], ['C2','Cuadernillo 2',21]],
-  DPCC: [['GENERAL','General',30]],
-  CCSS: [['GENERAL','General',30]],
-  ING: [['GENERAL','General',30]],
-  CYT: [['GENERAL','General',30]]
-};
 
 function crearMotorEcre_(customEnv) {
   /* Timeout acotado en LockService (4.5 s) para no retener los 30 slots simultáneos de Apps Script */
@@ -350,7 +346,7 @@ function crearMotorEcre_(customEnv) {
     }
 
     var versionAnterior = tablaCfg.rows.find(function(r){return r.CLAVE === 'ESQUEMA_VERSION';});
-    if (versionAnterior && ['1.0.0','1.1.0'].indexOf(String(versionAnterior.VALOR)) >= 0)
+    if (versionAnterior && ['1.0.0','1.1.0','1.2.0'].indexOf(String(versionAnterior.VALOR)) >= 0)
       shCfg.getRange(versionAnterior._rowNumber,tablaCfg.headers.indexOf('VALOR')+1).setValue(ECRE_ESQUEMA_.VERSION);
     cacheRemove_(CACHE_KEY_CATALOGO);
     if (typeof env_().SpreadsheetApp.flush === 'function') env_().SpreadsheetApp.flush();
@@ -423,6 +419,8 @@ function crearMotorEcre_(customEnv) {
         CANTIDAD_PREGUNTAS: parseInt(ev.CANTIDAD_PREGUNTAS, 10) || 0,
         ALTERNATIVAS: String(ev.ALTERNATIVAS || 'A,B,C,D'),
         PERMITE_BLANCO: claveNorm_(ev.PERMITE_BLANCO || 'SI'),
+        INSTRUMENTO_JSON: String(ev.INSTRUMENTO_JSON || ''),
+        REEMPLAZA_ID: String(ev.REEMPLAZA_ID || ''),
         ESTADO: claveNorm_(ev.ESTADO)
       };
     });
@@ -581,6 +579,17 @@ function crearMotorEcre_(customEnv) {
   }
 
   function bloquesPara_(ev, filas) {
+    if (ev.INSTRUMENTO_JSON) {
+      var instrumento = JSON.parse(ev.INSTRUMENTO_JSON);
+      var revision = sha256Hex_(String(ev.INSTRUMENTO_JSON));
+      return instrumento.bloques.filter(function (b) { return b.activo; }).map(function(b, i) {
+        var bloque = {bloqueId:b.id,nombre:b.nombre,codigo:b.id,orden:i+1,version:String(instrumento.version),
+          cantidadPreguntas:b.preguntas,alternativas:b.alternativas,permiteBlanco:b.blanco,obligatorio:b.obligatorio,
+          revisionInstrumento:revision};
+        bloque.revision = sha256Hex_(JSON.stringify(bloque));
+        return bloque;
+      });
+    }
     var propios = filas.filter(function(f){return String(f.EVALUACION_ID) === String(ev.EVALUACION_ID);});
     var legacy = propios.length === 0;
     if (legacy) propios = [Object.assign({},ev,{BLOQUE_ID:'GENERAL',CODIGO_BLOQUE:'GENERAL',NOMBRE_BLOQUE:'General',ORDEN:1,OBLIGATORIO:'SI',VERSION:'1',ESTADO:'HABILITADO'})];
@@ -666,12 +675,19 @@ function crearMotorEcre_(customEnv) {
         niveles: listaAlcance_(encontrada.NIVELES_PERMITIDOS),
         grados: listaAlcance_(encontrada.GRADOS_PERMITIDOS),
         secciones: listaAlcance_(encontrada.SECCIONES_PERMITIDAS),
-        evaluaciones: listaAlcance_(encontrada.EVALUACIONES_PERMITIDAS)
+        evaluaciones: listaAlcance_(encontrada.EVALUACIONES_PERMITIDAS),
+        instrumentos: parseJsonSeguro_(encontrada.INSTRUMENTOS_AUTORIZADOS, {})
       }
     };
   }
 
-  function evaluacionPermitidaEnSesion_(ev, ses) {
+  function marcaInstrumento_(ev) {
+    return sha256Hex_(JSON.stringify([ev.ANIO_LECTIVO,ev.ETAPA,ev.NIVEL,ev.GRADO,ev.SECCIONES_HABILITADAS,
+      ev.AREA_CODIGO,ev.ESTADO,ev.INSTRUMENTO_JSON].map(function(v){return String(v);})));
+  }
+
+  function evaluacionPermitidaEnSesion_(ev, ses, soloConsulta) {
+    if (ev.INSTRUMENTO_JSON && !soloConsulta && ses.instrumentos[ev.EVALUACION_ID] !== marcaInstrumento_(ev)) return false;
     if (claveNorm_(ev.ESTADO) !== 'HABILITADA') return false;
     if (String(ev.ANIO_LECTIVO).trim() !== String(ses.anioLectivo).trim()) return false;
     if (!permiteEnLista_(ses.etapas, claveNorm_(ev.ETAPA))) return false;
@@ -713,10 +729,11 @@ function crearMotorEcre_(customEnv) {
 
     var filasBloques = leerTabla_(abrirLibro_().getSheetByName('BLOQUES')).rows;
     var areasCfg = parseJsonSeguro_(cfg.AREAS_CATALOGO, []);
+    var reemplazadas = new Set(paqueteCat.evaluaciones.map(function(ev) { return ev.REEMPLAZA_ID; }));
     var evaluaciones = [];
     for (var i = 0; i < paqueteCat.evaluaciones.length; i++) {
       var ev = paqueteCat.evaluaciones[i];
-      if (!evaluacionPermitidaEnSesion_(ev, ses)) continue;
+      if (!evaluacionPermitidaEnSesion_(ev, ses) || reemplazadas.has(ev.EVALUACION_ID) || !areaHabilitada_(ev,areasCfg)) continue;
       var seccionesEv = listaAlcance_(ev.SECCIONES_HABILITADAS).filter(function (s) {
         return s === '*' || permiteEnLista_(ses.secciones, s);
       });
@@ -756,7 +773,7 @@ function crearMotorEcre_(customEnv) {
         grado: evGrado,
         seccionesHabilitadas: seccionesEv,
         areaCodigo: claveNorm_(ev.AREA_CODIGO),
-        areaNombre: textoLimpio_(ev.AREA_NOMBRE, 80),
+        areaNombre: textoLimpio_((areaDeInstrumento_(ev,areasCfg) || {}).nombre || ev.AREA_NOMBRE, 80),
         bloques: bloques,
         cantidadPreguntas: cant,
         alternativas: alternativasDeEval_(ev.ALTERNATIVAS),
@@ -945,7 +962,7 @@ function crearMotorEcre_(customEnv) {
 
     var libro = abrirLibro_();
     var evalFila = buscarEntidad_(libro, 'EVALUACIONES', 'EVALUACION_ID', evaluacionId);
-    if (!evalFila || !evaluacionPermitidaEnSesion_(evalFila, ses)) {
+    if (!evalFila || !evaluacionPermitidaEnSesion_(evalFila, ses, soloConsulta)) {
       auditar_(null, {
         tipo: 'EVALUACION_NO_HABILITADA', actor: 'DIGITACION', sesionId: ses.sesionId, estacion: estacion,
         evaluacionId: evaluacionId, estudianteId: estudianteId, solicitudId: solicitudId,
@@ -972,11 +989,12 @@ function crearMotorEcre_(customEnv) {
       if (!estudianteDeAula_(alumno,ses,nivel,grado,seccion)) return {ok:false,codigo:'ESTUDIANTE_INVALIDO'};
       return verificarRecibo_(hojaRespuestas,ses,payload,solicitudId,evaluacionId,estudianteId,seccion,respuestas,evalFila);
     }
-    var filasBloques = leerTabla_(hojaBloques).rows;
+    if (!instrumentoVigente_(libro,evalFila)) return {ok:false,codigo:'INSTRUMENTO_NO_VIGENTE',mensaje:'El instrumento ya no está habilitado. Sus respuestas locales se conservan.'};
+    var filasBloques = evalFila.INSTRUMENTO_JSON ? [] : leerTabla_(hojaBloques).rows;
     var bloques = bloquesPara_(evalFila, filasBloques);
     var bloque=bloques.find(function(b){return b.bloqueId===(payload.bloqueId || 'GENERAL');});
     var antiguo = !payload.bloqueId && !payload.bloqueVersion && !payload.bloqueRevision;
-    var aceptaLegacy = antiguo && !filasBloques.some(function (f) { return String(f.EVALUACION_ID) === evaluacionId; });
+    var aceptaLegacy = antiguo && !evalFila.INSTRUMENTO_JSON && !filasBloques.some(function (f) { return String(f.EVALUACION_ID) === evaluacionId; });
     if (!bloque || (!(aceptaLegacy && bloque.bloqueId==='GENERAL') && (payload.bloqueVersion!==bloque.version || payload.bloqueRevision!==bloque.revision)))
       return {ok:false,codigo:'BLOQUE_NO_VIGENTE',mensaje:'Revise el bloque y la versión del instrumento.'};
     var totalEsperado = bloque.cantidadPreguntas;
@@ -1111,12 +1129,12 @@ function crearMotorEcre_(customEnv) {
       if (!vigente.ok) return vigente;
       if (JSON.stringify(vigente.sesion) !== JSON.stringify(ses)) return {ok:false, codigo:'ALCANCE_MODIFICADO'};
       var evalVigente=buscarEntidad_(ssRef,'EVALUACIONES','EVALUACION_ID',evaluacionId);
-      if (!evalVigente || !evaluacionPermitidaEnSesion_(evalVigente,vigente.sesion) ||
+      if (!evalVigente || !evaluacionPermitidaEnSesion_(evalVigente,vigente.sesion) || !instrumentoVigente_(ssRef,evalVigente) ||
           String(evalVigente.AREA_CODIGO)!==String(evalFila.AREA_CODIGO) || String(evalVigente.GRADO)!==String(evalFila.GRADO) ||
           String(evalVigente.NIVEL)!==String(evalFila.NIVEL) || String(evalVigente.ETAPA)!==String(evalFila.ETAPA) ||
           !permiteEnLista_(listaAlcance_(evalVigente.SECCIONES_HABILITADAS),seccion))
         return {ok:false,codigo:'EVALUACION_NO_HABILITADA'};
-      var bloquesVigentes = leerTabla_(hojaBloques).rows;
+      var bloquesVigentes = evalVigente.INSTRUMENTO_JSON ? [] : leerTabla_(hojaBloques).rows;
       if ((aceptaLegacy && bloquesVigentes.some(function (f) { return String(f.EVALUACION_ID) === evaluacionId; })) ||
           !bloquesPara_(evalVigente,bloquesVigentes).some(function(b){return b.revision===bloque.revision;}))
         return {ok:false,codigo:'BLOQUE_NO_VIGENTE',mensaje:'La configuración del bloque cambió durante el envío.'};
@@ -1460,6 +1478,192 @@ function crearMotorEcre_(customEnv) {
     }
   }
 
+  function areaDeInstrumento_(ev, areas) {
+    var codigo = claveNorm_(ev.AREA_CODIGO);
+    return areas.find(function(a) { return a.codigo === codigo || (a.alias || []).indexOf(codigo) >= 0; });
+  }
+
+  function areaHabilitada_(ev, areas) {
+    var area = areaDeInstrumento_(ev,areas);
+    return area ? area.activo !== false : !ev.INSTRUMENTO_JSON;
+  }
+
+  function idsColumna_(hoja, columna) {
+    var col = hoja.getRange(1,1,1,hoja.getLastColumn()).getValues()[0].indexOf(columna)+1;
+    var cantidad = hoja.getLastRow()-1;
+    return col && cantidad ? hoja.getRange(2,col,cantidad,1).getValues().map(function(f){ return String(f[0]); }) : [];
+  }
+
+  function instrumentoVigente_(libro, ev) {
+    var hoja = libro.getSheetByName('EVALUACIONES');
+    var col = hoja.getRange(1,1,1,hoja.getLastColumn()).getValues()[0].indexOf('REEMPLAZA_ID')+1;
+    if (col && hoja.getLastRow()>1 && hoja.getRange(2,col,hoja.getLastRow()-1,1).createTextFinder(String(ev.EVALUACION_ID))
+      .matchEntireCell(true).matchCase(true).useRegularExpression(false).findAll().length) return false;
+    return areaHabilitada_(ev,parseJsonSeguro_(leerMapaConfig_(libro).AREAS_CATALOGO,[]));
+  }
+
+  function errorMotor_(mensaje, codigo) {
+    var error = new Error(mensaje);
+    error.code = codigo || 'MOTOR_INVALIDO';
+    throw error;
+  }
+
+  function textoMotor_(v, max, etiqueta) {
+    if (typeof v !== 'string' || !v.trim() || v.trim().length > max || /^[=+@-]|[\u0000-\u001f]/.test(v.trim()))
+      errorMotor_(etiqueta + ' no válido.');
+    return v.trim();
+  }
+
+  function bloquesMotor_(bloques) {
+    if (!Array.isArray(bloques) || bloques.length < 1 || bloques.length > 32) errorMotor_('Indique entre 1 y 32 bloques.');
+    var ids = new Set();
+    return bloques.map(function(b) {
+      if (!b || typeof b !== 'object' || !/^[A-Z0-9][A-Z0-9_-]{0,31}$/.test(b.id || '') || ids.has(b.id))
+        errorMotor_('Cada bloque requiere un código único.');
+      ids.add(b.id);
+      if (!Number.isInteger(b.preguntas) || b.preguntas < 1 || b.preguntas > 200 ||
+          !Array.isArray(b.alternativas) || !b.alternativas.length || b.alternativas.length > 24 ||
+          ['blanco','obligatorio','activo'].some(function(k){ return typeof b[k] !== 'boolean'; }))
+        errorMotor_('Revise cantidad, alternativas y opciones del bloque ' + b.id + '.');
+      var alternativas = b.alternativas.map(function(v){ return claveNorm_(textoMotor_(v,40,'Alternativa')); });
+      if (alternativas.indexOf('BLANCO') >= 0 || new Set(alternativas).size !== alternativas.length)
+        errorMotor_('Las alternativas deben ser únicas; BLANCO se configura por separado.');
+      return {id:b.id,nombre:textoMotor_(b.nombre,80,'Nombre del bloque'),preguntas:b.preguntas,alternativas:alternativas,
+        blanco:b.blanco,obligatorio:b.obligatorio,activo:b.activo};
+    });
+  }
+
+  function estadoMotor_(ss) {
+    exigirEsquemaListo_(ss);
+    var cfg = leerMapaConfig_(ss);
+    var areas = parseJsonSeguro_(cfg.AREAS_CATALOGO,[]);
+    var tabla = leerTabla_(ss.getSheetByName('EVALUACIONES'));
+    if (JSON.stringify(tabla.headers) !== JSON.stringify(ECRE_ESQUEMA_.HOJAS.EVALUACIONES))
+      errorMotor_('Inicialice las hojas para habilitar el motor.','MOTOR_ESQUEMA');
+    var filasBloques = leerTabla_(ss.getSheetByName('BLOQUES')).rows;
+    var reemplazadas = new Set(tabla.rows.map(function(ev){return String(ev.REEMPLAZA_ID || '');}));
+    var respondidas = new Set(idsColumna_(ss.getSheetByName('RESPUESTAS'),'EVALUACION_ID'));
+    var instrumentos = tabla.rows.map(function(ev) {
+      var id = String(ev.EVALUACION_ID);
+      var guardado = ev.INSTRUMENTO_JSON ? JSON.parse(ev.INSTRUMENTO_JSON) : null;
+      var filas = filasBloques.filter(function(b){ return String(b.EVALUACION_ID) === id; });
+      var bloques = guardado ? guardado.bloques : filas.length ? filas.sort(function(a,b){ return Number(a.ORDEN)-Number(b.ORDEN); }).map(function(b) {
+        var activo = ['ACTIVO','HABILITADO','HABILITADA'].indexOf(claveNorm_(b.ESTADO)) >= 0;
+        var forma = bloquesPara_(ev,[Object.assign({},b,{ESTADO:'HABILITADO'})])[0];
+        return {id:forma.bloqueId,nombre:forma.nombre,preguntas:forma.cantidadPreguntas,alternativas:forma.alternativas,
+          blanco:forma.permiteBlanco,obligatorio:forma.obligatorio,activo:activo};
+      }) : bloquesPara_(ev,[]).map(function(b) {
+        return {id:b.bloqueId,nombre:b.nombre,preguntas:b.cantidadPreguntas,alternativas:b.alternativas,
+          blanco:b.permiteBlanco,obligatorio:b.obligatorio,activo:true};
+      });
+      return {id:id,anio:String(ev.ANIO_LECTIVO),etapa:claveNorm_(ev.ETAPA),nivel:claveNorm_(ev.NIVEL),grado:String(ev.GRADO),
+        area:claveNorm_(ev.AREA_CODIGO),secciones:String(ev.SECCIONES_HABILITADAS || '*'),activo:claveNorm_(ev.ESTADO)==='HABILITADA',
+        version:guardado ? guardado.version : 1, fecha:guardado && guardado.fecha || String(ev.ACTUALIZADO_EN || ''),
+        autor:guardado && guardado.autor || '', motivo:guardado && guardado.motivo || '', reemplaza:String(ev.REEMPLAZA_ID || ''),
+        archivado:reemplazadas.has(id),tieneRespuestas:respondidas.has(id),bloques:bloques,
+        revision:sha256Hex_(JSON.stringify([ev,bloques]))};
+    });
+    return {ok:true,areas:areas,revisionAreas:sha256Hex_(JSON.stringify(areas)),anio:String(cfg.ANIO_LECTIVO),
+      etapas:parseJsonSeguro_(cfg.ETAPAS_HABILITADAS,[]),niveles:parseJsonSeguro_(cfg.NIVELES_ESTRUCTURA,{}),
+      plantillas:parseJsonSeguro_(cfg.PLANTILLAS_INSTRUMENTOS,{}),alternativasDefecto:parseJsonSeguro_(cfg.ALTERNATIVAS_DEFECTO,['A','B','C','D']),instrumentos:instrumentos};
+  }
+
+  function validarInstrumentoMotor_(c, estado) {
+    if (!c || typeof c !== 'object' || typeof c.activo !== 'boolean' || !/^20\d{2}$/.test(c.anio || ''))
+      errorMotor_('Complete el contexto y el estado del instrumento.');
+    var grado = Object.prototype.hasOwnProperty.call(estado.niveles,c.nivel) && estado.niveles[c.nivel].grados.find(function(g){return String(g.grado)===c.grado;});
+    var area = estado.areas.find(function(a){ return a.codigo===c.area; });
+    if (!grado || !area || area.activo === false || (area.niveles || []).indexOf(c.nivel)<0 ||
+        !estado.etapas.some(function(e){return e.codigo===c.etapa && e.activa !== false;}))
+      errorMotor_('El nivel, grado, etapa o área no está habilitado.');
+    var secciones = listaAlcance_(typeof c.secciones==='string' ? c.secciones : '');
+    if (!secciones.length || (secciones.indexOf('*')>=0 ? secciones.length!==1 :
+        secciones.some(function(sec){return (grado.secciones || []).indexOf(sec)<0;})))
+      errorMotor_('Las secciones deben pertenecer al grado seleccionado.');
+    var bloques = bloquesMotor_(c.bloques);
+    if (c.activo && !bloques.some(function(b){return b.activo;})) errorMotor_('Un instrumento habilitado requiere un bloque habilitado.');
+    return {anio:String(c.anio),etapa:c.etapa,nivel:c.nivel,grado:c.grado,area:area.codigo,nombreArea:area.nombre,
+      secciones:secciones.join(','),activo:c.activo,bloques:bloques};
+  }
+
+  function guardarAreaMotor_(ss, p, estado, admin) {
+    if (p.revision !== estado.revisionAreas) errorMotor_('El catálogo de áreas cambió. Vuelva a consultarlo.','MOTOR_CONFLICTO');
+    var motivo = textoMotor_(p.motivo,200,'Motivo');
+    var a = p.area;
+    if (!a || !/^[A-Z][A-Z0-9_-]{0,23}$/.test(a.codigo || '') || typeof a.activo !== 'boolean' ||
+        !Array.isArray(a.niveles) || !a.niveles.length || a.niveles.some(function(n){return !Object.prototype.hasOwnProperty.call(estado.niveles,n);}))
+      errorMotor_('Revise código, estado y niveles del área.');
+    var indice = p.codigoAnterior ? estado.areas.findIndex(function(item){return item.codigo===p.codigoAnterior;}) : -1;
+    if (p.codigoAnterior && indice<0) errorMotor_('El área ya no existe.','MOTOR_CONFLICTO');
+    if (estado.areas.some(function(item,i){return i!==indice && (item.codigo===a.codigo || (item.alias || []).indexOf(a.codigo)>=0);}))
+      errorMotor_('El código ya corresponde a un área.');
+    if (indice < 0 && estado.instrumentos.some(function(i){return i.area===a.codigo;})) errorMotor_('El código corresponde a un instrumento histórico.');
+    var anterior = estado.areas[indice] || {};
+    var alias = Array.from(new Set((anterior.alias || []).concat(anterior.codigo || []))).filter(function(c){return c!==a.codigo;});
+    var area = {codigo:a.codigo,nombre:textoMotor_(a.nombre,80,'Nombre del área'),niveles:Array.from(new Set(a.niveles)),activo:a.activo,alias:alias};
+    if (anterior.plantilla || a.plantilla) area.plantilla = a.plantilla ? bloquesMotor_(a.plantilla) : anterior.plantilla;
+    if (indice < 0) estado.areas.push(area); else estado.areas[indice] = area;
+    var json = JSON.stringify(estado.areas);
+    if (json.length > 45000) errorMotor_('El catálogo excede el tamaño admitido.');
+    var cfg = ss.getSheetByName('CONFIGURACION');
+    var fila = buscarEntidad_(ss,'CONFIGURACION','CLAVE','AREAS_CATALOGO');
+    if (!fila) errorMotor_('Inicialice el catálogo.','MOTOR_ESQUEMA');
+    cfg.getRange(fila._rowNumber,2,1,5).setValues([[json,'JSON',fila.DESCRIPCION,isoServidor_(),admin.actor]]);
+    env_().SpreadsheetApp.flush();
+    cacheRemove_(CACHE_KEY_CATALOGO);
+    auditar_(ss,{tipo:'AREA_CONFIGURADA',actor:admin.actor,resultado:'OK',codigo:area.codigo,detalle:motivo});
+    return {ok:true,codigoArea:area.codigo};
+  }
+
+  function motorEvaluaciones_(p) {
+    var admin = exigirAdmin_(p);
+    if (p.accion === 'leer') return estadoMotor_(abrirLibro_());
+    if (p.accion === 'validar') return {ok:true,instrumento:validarInstrumentoMotor_(p.instrumento,estadoMotor_(abrirLibro_()))};
+    var lock = env_().LockService.getScriptLock();
+    if (!lock.tryLock(LOCK_WAIT_ADMIN_MS)) return {ok:false,codigo:'SERVIDOR_OCUPADO',retryable:true};
+    try {
+      var ss = abrirLibro_();
+      var estado = estadoMotor_(ss);
+      if (p.accion === 'area') return guardarAreaMotor_(ss,p,estado,admin);
+      if (['crear','editar','version'].indexOf(p.accion)<0) errorMotor_('Operación desconocida.');
+      var c = validarInstrumentoMotor_(p.instrumento,estado);
+      var motivo = textoMotor_(p.motivo,200,'Motivo');
+      var actual = p.accion === 'crear' ? null : estado.instrumentos.find(function(i){return i.id===p.id;});
+      if (p.accion !== 'crear' && (!actual || actual.archivado || actual.revision!==p.revision))
+        errorMotor_('El instrumento cambió. Vuelva a consultarlo.','MOTOR_CONFLICTO');
+      if (actual && actual.tieneRespuestas && p.accion==='editar')
+        errorMotor_('El instrumento tiene respuestas. Cree una nueva versión.','MOTOR_HISTORICO');
+      var area = estado.areas.find(function(a){return a.codigo===c.area;});
+      function mismoContexto(i) {
+        return i.anio===c.anio && i.etapa===c.etapa && i.nivel===c.nivel && i.grado===c.grado &&
+          (i.area===c.area || (area.alias || []).indexOf(i.area)>=0);
+      }
+      if (p.accion==='version' && (!mismoContexto(actual) || actual.secciones!==c.secciones))
+        errorMotor_('Una versión conserva su contexto y secciones. Para otro grupo, use Copiar.');
+      if (estado.instrumentos.some(function(i) {
+        return !i.archivado && i!==actual && mismoContexto(i) &&
+          (i.secciones==='*' || c.secciones==='*' || i.secciones.split(',').some(function(sec){return c.secciones.split(',').indexOf(sec)>=0;}));
+      })) errorMotor_('Ya existe un instrumento para una de las secciones del contexto.','MOTOR_DUPLICADO');
+      var id = p.accion==='editar' ? actual.id : uuidCorto_('EV');
+      var version = actual ? actual.version + (p.accion==='version' ? 1 : 0) : 1;
+      var reemplaza = p.accion==='version' ? actual.id : actual && actual.reemplaza || '';
+      var fecha = isoServidor_();
+      var json = JSON.stringify({version:version,bloques:c.bloques,fecha:fecha,autor:admin.actor,motivo:motivo});
+      if (json.length > 45000) errorMotor_('El instrumento excede el tamaño admitido.');
+      var fila = [id,c.anio,c.etapa,c.nivel,c.grado,c.secciones,c.area,c.nombreArea,c.bloques[0].preguntas,
+        JSON.stringify(c.bloques[0].alternativas),c.bloques[0].blanco?'SI':'NO',c.activo?'HABILITADA':'CERRADA',motivo,fecha,json,reemplaza];
+      var hoja = ss.getSheetByName('EVALUACIONES');
+      var n = p.accion==='editar' ? buscarEntidad_(ss,'EVALUACIONES','EVALUACION_ID',id)._rowNumber : hoja.getLastRow()+1;
+      hoja.getRange(n,1,1,fila.length).setValues([fila]);
+      env_().SpreadsheetApp.flush();
+      cacheRemove_(CACHE_KEY_CATALOGO);
+      auditar_(ss,{tipo:'INSTRUMENTO_'+p.accion.toUpperCase(),actor:admin.actor,evaluacionId:id,resultado:'OK',codigo:'VERSION_'+version,detalle:motivo});
+      return {ok:true,id:id,version:version};
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
   function prepararBloquesIniciales_(payload) {
     exigirAdmin_(payload);
     var lock = env_().LockService.getScriptLock();
@@ -1487,15 +1691,23 @@ function crearMotorEcre_(customEnv) {
 
       var filas = [], ids = new Set(), preservadas = 0, preparadas = 0;
       var fecha = isoServidor_();
+      var plantillas = parseJsonSeguro_(cfg.PLANTILLAS_INSTRUMENTOS, {});
+      var areas = parseJsonSeguro_(cfg.AREAS_CATALOGO, []);
       for (var ev of leerTabla_(ss.getSheetByName('EVALUACIONES')).rows) {
         var id = String(ev.EVALUACION_ID || '').trim();
         if (!id || ids.has(id))
           return {ok:false, codigo:'EVALUACION_INVALIDA', mensaje:'Revise los identificadores únicos de EVALUACIONES.'};
         ids.add(id);
-        var area = claveNorm_(ev.AREA_CODIGO);
-        if (String(ev.ANIO_LECTIVO) !== anio || !Object.prototype.hasOwnProperty.call(ECRE_BLOQUES_INICIALES_,area)) continue;
-        if (protegidas.has(id)) { preservadas++; continue; }
-        var nuevas = ECRE_BLOQUES_INICIALES_[area].map(function (b,i) {
+        var codigo = claveNorm_(ev.AREA_CODIGO);
+        var area = areaDeInstrumento_(ev,areas);
+        var plantilla = area && area.plantilla;
+        var base = Object.prototype.hasOwnProperty.call(plantillas,codigo) && plantillas[codigo];
+        if (String(ev.ANIO_LECTIVO) !== anio || !areaHabilitada_(ev,areas) || (!plantilla && !base)) continue;
+        if (protegidas.has(id) || ev.INSTRUMENTO_JSON) { preservadas++; continue; }
+        var nuevas = plantilla ? plantilla.map(function (b,i) {
+          return [b.id,id,b.id,b.nombre,i+1,b.preguntas,JSON.stringify(b.alternativas),b.blanco?'SI':'NO',
+            b.obligatorio?'SI':'NO',b.activo?'HABILITADO':'CERRADO','1',fecha];
+        }) : base.map(function (b,i) {
           return [b[0],id,b[0],b[1],i+1,b[2],ev.ALTERNATIVAS || cfg.ALTERNATIVAS_DEFECTO,ev.PERMITE_BLANCO || 'SI',
             'SI','HABILITADO','1',fecha];
         });
@@ -1595,10 +1807,24 @@ function crearMotorEcre_(customEnv) {
       var expiraEn = isoServidor_(new Date(ahoraFecha.getTime() + duracionMin * 60 * 1000));
 
       var shSes = ss.getSheetByName('SESIONES');
+      var instrumentos = {};
+      var alcance = {anioLectivo:anio,etapas:listaAlcance_(etapas),niveles:listaAlcance_(niveles),grados:listaAlcance_(grados),
+        evaluaciones:listaAlcance_(evaluaciones),instrumentos:{}};
+      var catalogo = obtenerCatalogoOptimizado_(ss,true).evaluaciones;
+      var reemplazadas = new Set(catalogo.map(function(ev){ return ev.REEMPLAZA_ID; }));
+      catalogo.forEach(function (ev) {
+        if (ev.INSTRUMENTO_JSON && !reemplazadas.has(ev.EVALUACION_ID) && evaluacionPermitidaEnSesion_(ev,alcance,true) &&
+            listaAlcance_(ev.SECCIONES_HABILITADAS).some(function(sec){return sec==='*' || permiteEnLista_(listaAlcance_(secciones),sec);}))
+          instrumentos[ev.EVALUACION_ID] = marcaInstrumento_(ev);
+      });
+      var pins = JSON.stringify(instrumentos);
+      if (pins.length > 45000) return {ok:false,codigo:'ALCANCE_EXTENSO',mensaje:'Limite la sesión a menos instrumentos.'};
+      var columnasSesion = shSes.getRange(1,1,1,shSes.getLastColumn()).getValues()[0];
+      if (columnasSesion.indexOf('INSTRUMENTOS_AUTORIZADOS') !== 15) return {ok:false,codigo:'ESQUEMA_PENDIENTE',mensaje:'Inicialice las hojas antes de crear sesiones.'};
       shSes.appendRow([
         sesionId, tokenHash, prefijo, anio,
         etapas, niveles, grados, secciones, evaluaciones,
-        descripcion, 'ABIERTA', creadaEn, expiraEn, admin.actor, ''
+        descripcion, 'ABIERTA', creadaEn, expiraEn, admin.actor, '', pins
       ]);
       if (typeof env_().SpreadsheetApp.flush === 'function') env_().SpreadsheetApp.flush();
 
@@ -1710,6 +1936,7 @@ function crearMotorEcre_(customEnv) {
     } catch (err) {
       var codigo = err && err.code ? String(err.code) : 'ERROR_SERVIDOR';
       var publicos = ['ADMIN_NO_AUTORIZADO', 'LIBRO_NO_CONFIGURADO', 'BASE_NO_INICIALIZADA'];
+      if (/^MOTOR_/.test(codigo)) publicos.push(codigo);
       var mensaje = publicos.indexOf(codigo) !== -1
         ? String(err.message)
         : 'No se pudo completar la operación en el servidor ECRE.';
@@ -1727,6 +1954,7 @@ function crearMotorEcre_(customEnv) {
     autenticarAdmin: function (p) { return ejecutarSeguro_(function () { return autenticarAdmin_(p); }); },
     obtenerEstadoMenu: function (p) { return ejecutarSeguro_(function () { return obtenerEstadoMenu_(p); }); },
     inicializarBase: function (p) { return ejecutarSeguro_(function () { return inicializarBaseAdmin_(p); }); },
+    motorEvaluaciones: function (p) { return ejecutarSeguro_(function () { return motorEvaluaciones_(p); }); },
     prepararBloquesIniciales: function (p) { return ejecutarSeguro_(function () { return prepararBloquesIniciales_(p); }); },
     guardarConfiguracionAnio: function (p) { return ejecutarSeguro_(function () { return guardarConfiguracionAnio_(p); }); },
     crearSesionDigitacion: function (p) { return ejecutarSeguro_(function () { return crearSesionDigitacion_(p); }); },
@@ -1751,6 +1979,7 @@ function doGet(e) { return motorEcre_().doGet(e); }
 function ecreAutenticarAdmin(payload) { return motorEcre_().autenticarAdmin(payload); }
 function ecreObtenerEstadoMenu(payload) { return motorEcre_().obtenerEstadoMenu(payload); }
 function ecreInicializarBase(payload) { return motorEcre_().inicializarBase(payload); }
+function ecreMotorEvaluaciones(payload) { return motorEcre_().motorEvaluaciones(payload); }
 function ecrePrepararBloquesIniciales(payload) { return motorEcre_().prepararBloquesIniciales(payload); }
 function ecreGuardarConfiguracionAnio(payload) { return motorEcre_().guardarConfiguracionAnio(payload); }
 function ecreCrearSesionDigitacion(payload) { return motorEcre_().crearSesionDigitacion(payload); }

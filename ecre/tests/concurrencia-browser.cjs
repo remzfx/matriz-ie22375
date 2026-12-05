@@ -11,8 +11,9 @@ const {chromium}=require(process.env.ECRE_PLAYWRIGHT||'playwright');
    const file=url.pathname.slice(1);
    if(!['ecre/apps-script/Digitacion.html','ecre/demo/ecre-demo-bridge.js'].includes(file))return route.fulfill({status:404});
    let body=fs.readFileSync(path.resolve(file),'utf8');
-   if(file.endsWith('.js'))body=body.replace('var res = apiDemo[nombre](payload || {});',`window.calls.push(nombre);
-    var res=apiDemo[nombre](payload||{});
+   if(file.endsWith('.js'))body=body
+    .replace('obj[nombre] = function (payload) {','obj[nombre] = function (payload) { window.calls.push(nombre);')
+    .replace('var res = apiDemo[nombre](payload || {});',`var res=apiDemo[nombre](payload||{});
     if(nombre==='ecreGuardarRespuestasDigitacion' && res.ok)throw Error('Confirmación perdida simulada');`);
    return route.fulfill({body,contentType:file.endsWith('.js')?'application/javascript':'text/html'});
   });

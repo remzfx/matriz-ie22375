@@ -765,7 +765,7 @@
             envioIncierto: Boolean(estado.envioIncierto),
             expiraMs: Math.min(Date.now() + 2 * 3600 * 1000, expSesionMs || (Date.now() + 2 * 3600 * 1000))
           };
-          sessionStorage.setItem(STORAGE_BORRADOR_TEMP, JSON.stringify(registroTemp));
+          sessionStorage.setItem(STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion, JSON.stringify(registroTemp));
           var pillDraft = qs('pillBorradorLocal');
           if (pillDraft) pillDraft.classList.remove('hidden');
         } catch (_) { mostrarAlerta('El navegador no pudo conservar el borrador. Mantenga abierta esta pestaña.', 'warn'); }
@@ -773,7 +773,13 @@
 
       function limpiarBorradorTemporal() {
         estado.envioIncierto = false;
-        try { sessionStorage.removeItem(STORAGE_BORRADOR_TEMP); } catch (_) {}
+        try {
+          if (estado.huellaSesion) {
+            sessionStorage.removeItem(STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion);
+            var legado = sessionStorage.getItem(STORAGE_BORRADOR_TEMP);
+            if (legado && JSON.parse(legado).huellaSesion === estado.huellaSesion) sessionStorage.removeItem(STORAGE_BORRADOR_TEMP);
+          }
+        } catch (_) {}
         var pillDraft = qs('pillBorradorLocal');
         if (pillDraft) pillDraft.classList.add('hidden');
         var barraRec = qs('barraRecuperacionRed');
@@ -781,19 +787,28 @@
       }
 
       function leerBorradorTemporalValido() {
+        if (!estado.huellaSesion) return null;
         try {
-          var raw = sessionStorage.getItem(STORAGE_BORRADOR_TEMP);
+          var clave = STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion;
+          for (var i=sessionStorage.length-1;i>=0;i--) {
+            var k = sessionStorage.key(i);
+            if (!k || k.indexOf(STORAGE_BORRADOR_TEMP + ':')!==0) continue;
+            try {
+              var guardado = JSON.parse(sessionStorage.getItem(k));
+              if (guardado && Date.now() >= Number(guardado.expiraMs)) sessionStorage.removeItem(k);
+            } catch (_) {}
+          }
+          var raw = sessionStorage.getItem(clave) || sessionStorage.getItem(STORAGE_BORRADOR_TEMP);
           if (!raw) return null;
           var parsed = JSON.parse(raw);
-          if (!parsed || parsed.huellaSesion !== estado.huellaSesion || Date.now() >= Number(parsed.expiraMs || 0)) {
-            sessionStorage.removeItem(STORAGE_BORRADOR_TEMP);
+          if (!parsed || parsed.huellaSesion !== estado.huellaSesion) return null;
+          if (Date.now() >= Number(parsed.expiraMs || 0)) {
+            sessionStorage.removeItem(clave);
+            if (sessionStorage.getItem(STORAGE_BORRADOR_TEMP)===raw) sessionStorage.removeItem(STORAGE_BORRADOR_TEMP);
             return null;
           }
           return parsed;
-        } catch (_) {
-          try { sessionStorage.removeItem(STORAGE_BORRADOR_TEMP); } catch (_2) {}
-          return null;
-        }
+        } catch (_) { return null; }
       }
 
       function leerHashParametros() {

@@ -87,7 +87,7 @@ Sirva el repositorio con cualquier servidor estático local y abra `/ecre/index.
 
 ### Instrumentos con bloques
 
-La inicialización administrativa agrega la hoja BLOQUES y tres columnas al final de RESPUESTAS. Las filas históricas conservan sus valores, sus SHA y su posición. Antes de habilitar digitación, verificar los encabezados de RESPUESTAS en el orden documentado. Una evaluación sin filas de configuración usa el bloque virtual GENERAL y las reglas del instrumento anterior. Las filas antiguas sin identificador corresponden exclusivamente a General.
+La inicialización administrativa agrega la hoja BLOQUES y las columnas de versión que falten al final de las hojas existentes. Las filas históricas conservan sus valores, sus SHA y su posición. Antes de habilitar digitación, verificar los encabezados de RESPUESTAS en el orden documentado. Una evaluación sin filas de configuración usa el bloque virtual GENERAL y las reglas del instrumento anterior. Las filas antiguas sin identificador corresponden exclusivamente a General.
 
 Configurar una fila por bloque y evaluación, con identificador estable, nombre, orden, cantidad de preguntas (1 a 200), alternativas separadas por comas, PERMITE_BLANCO y OBLIGATORIO (SI/NO), ESTADO (HABILITADO o CERRADO) y VERSION. Al rectificar el instrumento, incrementar la versión. Un bloque cerrado conserva sus registros. Cada envío guarda una copia de la configuración y su revisión; la versión no abre una segunda oportunidad de envío para el mismo bloque y estudiante.
 
@@ -102,3 +102,19 @@ En el menú administrativo, aplique el año y pulse **Preparar bloques iniciales
 Use un EVALUACION_ID distinto por instrumento de año, etapa, nivel, grado y área. Para editar, cierre las sesiones de digitación correspondientes y ajuste las filas de BLOQUES por EVALUACION_ID. Use ORDEN para reordenar y CERRADO para deshabilitar. Conserve los identificadores de bloques que ya tienen respuestas. Para un instrumento antiguo con respuestas sin configuración de bloque, cree una evaluación distinta si necesita cambiar su estructura. Las respuestas multibloque guardadas conservan la configuración de su revisión y su recibo puede verificarse con la solicitud original y una sesión autorizada.
 
 Digitación elige automáticamente el único bloque habilitado y muestra el selector cuando hay varios. La demostración usa las mismas cantidades iniciales con datos ficticios y permite probar alternativas distintas por bloque.
+
+
+### Motor de evaluaciones administrativo
+
+**Configuración → Motor de evaluaciones → Consultar configuraciones** abre el editor. Inicialice / verifique las siete hojas antes de usar el motor en una instalación anterior. Se agregan `INSTRUMENTO_JSON` y `REEMPLAZA_ID` a EVALUACIONES, `INSTRUMENTOS_AUTORIZADOS` a SESIONES y `PLANTILLAS_INSTRUMENTOS` a CONFIGURACION. Las respuestas conservan sus 25 columnas.
+
+1. Cree o seleccione un área, defina los niveles habilitados e indique el motivo para guardar. Los cambios de código reservan el código anterior como alias histórico.
+2. Seleccione el instrumento o cree uno nuevo. Puede cargar la plantilla del área y editar o reordenar sus bloques. Puede guardar una configuración de bloques como plantilla editable del área.
+3. Revise la vista previa y guarde con un motivo. **Copiar a otro contexto** prepara un instrumento independiente para otro grado, etapa o año.
+4. **Exportar JSON** genera un respaldo del instrumento seleccionado, sin padrón, respuestas, sesiones ni credenciales. **Validar y previsualizar JSON** prepara un borrador y permite elegir un destino. Guardar importa como instrumento nuevo y rechaza contextos ya ocupados. El área y la estructura de destino deben existir.
+
+Las evaluaciones gestionadas guardan su configuración en la misma fila de EVALUACIONES. Así la publicación y, cuando corresponde, la referencia a la versión que se reemplaza ocurren en una única operación de hoja. BLOQUES sigue siendo la fuente de las evaluaciones heredadas. Las operaciones administrativas y las escrituras de respuestas comparten el bloqueo de Apps Script. La revisión comparada al guardar evita que dos editores se sobrescriban.
+
+Si existen respuestas, el editor exige **Crear nueva versión**. La versión anterior y sus respuestas permanecen en sus filas originales. La nueva versión tiene otro EVALUACION_ID y registra fecha, autor y motivo. Al generar una sesión se fijan las revisiones de los instrumentos que puede usar. Emita una sesión nueva después de editar o publicar una versión. Un borrador se conserva por sesión y se compara con el identificador y la revisión del bloque antes de aplicarlo. Los recibos históricos se verifican con la solicitud original, la configuración registrada y la sesión correspondiente.
+
+**Demostración local completa:** desde la raíz, ejecute `node ecre/demo/serve-motor.cjs 8136` y abra `http://127.0.0.1:8136/Menu.html`. Use `DEMO-ECRE-22375` como clave ficticia. Esta demostración ejecuta el backend del repositorio con hojas en memoria y conserva cambios entre recargas mientras siga activo el proceso. Reiniciar el proceso repone las muestras ficticias. El demo estático anterior sigue disponible para la digitación.

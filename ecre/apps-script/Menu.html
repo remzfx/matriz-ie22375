@@ -623,6 +623,62 @@
           <button id="btnPrepararBloques" type="button" class="btn btn-outline" title="Solo evaluaciones del año activo sin bloques ni respuestas">Preparar bloques iniciales</button>
         </div>
 
+        <details id="motorEvaluaciones" style="margin-top:16px;">
+          <summary>Motor de evaluaciones</summary>
+          <p>Administre áreas e instrumentos por contexto. Una versión nueva requiere un código de digitación nuevo.</p>
+          <button id="motorConsultar" type="button" class="btn btn-outline">Consultar configuraciones</button>
+          <p id="motorEstado" role="status" aria-live="polite"></p>
+          <div id="motorEditor" class="hidden">
+            <fieldset>
+              <legend>Áreas curriculares</legend>
+              <div class="form-grid">
+                <label>Área guardada <select id="motorAreaExistente"></select></label>
+                <label>Código <input id="motorCodigoArea" maxlength="24"></label>
+                <label>Nombre <input id="motorNombreArea" maxlength="80"></label>
+                <label><input id="motorAreaPrimaria" type="checkbox"> Primaria</label>
+                <label><input id="motorAreaSecundaria" type="checkbox"> Secundaria</label>
+                <label><input id="motorAreaActiva" type="checkbox"> Habilitada</label>
+                <label>Motivo del cambio de área <input id="motorMotivoArea" maxlength="200"></label>
+              </div>
+              <button id="motorGuardarArea" type="button" class="btn btn-outline">Guardar área</button>
+              <button id="motorGuardarPlantilla" type="button" class="btn btn-outline">Usar bloques del editor como plantilla del área</button>
+            </fieldset>
+            <fieldset style="margin-top:12px;">
+              <legend>Instrumentos por contexto</legend>
+              <label>Instrumento guardado <select id="motorExistente"></select></label>
+              <div class="form-grid">
+                <label>Año <input id="motorAnio" type="number" min="2000" max="2099"></label>
+                <label>Etapa <select id="motorEtapa"></select></label>
+                <label>Nivel <select id="motorNivel"></select></label>
+                <label>Grado <select id="motorGrado"></select></label>
+                <label>Área <select id="motorArea"></select></label>
+                <label>Secciones <input id="motorSecciones" value="*" maxlength="80" placeholder="* o A,B"></label>
+                <label><input id="motorActivo" type="checkbox"> Instrumento habilitado</label>
+                <label>Motivo del cambio <input id="motorMotivo" maxlength="200"></label>
+              </div>
+              <p id="motorVersion" role="note"></p>
+              <h4>Bloques</h4>
+              <div id="motorBloques"></div>
+              <button id="motorAgregar" type="button" class="btn btn-outline">Agregar bloque</button>
+              <button id="motorPlantilla" type="button" class="btn btn-outline">Cargar plantilla del área</button>
+              <button id="motorCopiar" type="button" class="btn btn-outline">Copiar a otro contexto</button>
+              <button id="motorVista" type="button" class="btn btn-outline">Vista previa</button>
+              <button id="motorGuardar" type="button" class="btn btn-primary">Guardar configuración</button>
+              <button id="motorNuevaVersion" type="button" class="btn btn-outline">Crear nueva versión</button>
+            </fieldset>
+            <fieldset style="margin-top:12px;">
+              <legend>Respaldo de instrumento</legend>
+              <button id="motorExportar" type="button" class="btn btn-outline">Exportar JSON</button>
+              <label>Archivo para importar <input id="motorArchivo" type="file" accept=".json,application/json"></label>
+              <button id="motorImportar" type="button" class="btn btn-outline">Validar y previsualizar JSON</button>
+            </fieldset>
+            <details id="motorVistaPanel" class="hidden">
+              <summary>Vista previa del formulario</summary>
+              <div id="motorVistaContenido"></div>
+            </details>
+          </div>
+        </details>
+
         <form id="formNuevaSesion" class="form-grid">
           <div class="field">
             <label for="sesEtapa">Etapa autorizada</label>
@@ -928,6 +984,251 @@
         }
       });
 
+      var motorEstado = null, motorOriginal = null, motorBloques = [], motorImportado = false, motorOcupado = false;
+
+      function motorOpciones(control, items, valor) {
+        control.replaceChildren();
+        items.forEach(function(it) {
+          var opt = document.createElement('option');
+          opt.value = it[0]; opt.textContent = it[1]; control.appendChild(opt);
+        });
+        if (items.some(function(it){return it[0]===valor;})) control.value = valor;
+      }
+
+      function motorContexto(nivel, grado, area) {
+        var def = motorEstado.niveles[nivel] || {grados:[]};
+        motorOpciones(qs('motorGrado'),def.grados.map(function(g){return [String(g.grado),g.etiqueta];}),grado);
+        motorOpciones(qs('motorArea'),motorEstado.areas.filter(function(a){
+          return a.activo!==false && a.niveles.indexOf(nivel)>=0;
+        }).map(function(a){return [a.codigo,a.nombre];}),area);
+      }
+
+      function motorDibujarBloques() {
+        var lista = qs('motorBloques');
+        lista.replaceChildren();
+        motorBloques.forEach(function(b, i) {
+          var grupo = document.createElement('fieldset');
+          grupo.className = 'form-grid';
+          grupo.style.marginBottom = '12px';
+          var titulo = document.createElement('legend');
+          titulo.textContent = 'Bloque ' + (i+1);
+          grupo.appendChild(titulo);
+          [['id','Código','text'],['nombre','Nombre','text'],['preguntas','Preguntas','number'],
+            ['alternativas','Alternativas separadas por comas','text'],['blanco','Admite blanco','checkbox'],
+            ['obligatorio','Obligatorio','checkbox'],['activo','Habilitado','checkbox']].forEach(function(campo) {
+            var label = document.createElement('label'), input = document.createElement('input'), clave = campo[0];
+            input.type = campo[2];
+            if (input.type === 'checkbox') input.checked = b[clave];
+            else input.value = clave==='alternativas' ? b[clave].join(', ') : b[clave];
+            if (clave==='id' && motorOriginal && motorOriginal.tieneRespuestas &&
+                motorOriginal.bloques.some(function(original){return original.id===b.id;})) input.readOnly = true;
+            input.addEventListener('input',function(){
+              b[clave] = input.type==='checkbox' ? input.checked :
+                clave==='preguntas' ? Number(input.value) : clave==='alternativas' ? input.value.split(',').map(function(v){return v.trim();}) :
+                  clave==='id' ? input.value.toUpperCase().trim() : input.value;
+            });
+            label.textContent = campo[1] + ' ';
+            label.appendChild(input); grupo.appendChild(label);
+          });
+          [-1,1].forEach(function(dir) {
+            var boton = document.createElement('button');
+            boton.type = 'button'; boton.className = 'btn btn-outline';
+            boton.textContent = dir<0 ? 'Subir bloque' : 'Bajar bloque';
+            boton.disabled = i+dir<0 || i+dir>=motorBloques.length;
+            boton.addEventListener('click',function(){
+              var movido = motorBloques.splice(i,1)[0];
+              motorBloques.splice(i+dir,0,movido); motorDibujarBloques();
+            });
+            grupo.appendChild(boton);
+          });
+          var quitar = document.createElement('button');
+          quitar.type = 'button'; quitar.className = 'btn btn-outline'; quitar.textContent = 'Retirar del borrador';
+          quitar.addEventListener('click',function(){motorBloques.splice(i,1); motorDibujarBloques();});
+          grupo.appendChild(quitar); lista.appendChild(grupo);
+        });
+      }
+
+      function motorBorrador() {
+        return {anio:qs('motorAnio').value,etapa:qs('motorEtapa').value,nivel:qs('motorNivel').value,
+          grado:qs('motorGrado').value,area:qs('motorArea').value,secciones:qs('motorSecciones').value,
+          activo:qs('motorActivo').checked,bloques:motorBloques};
+      }
+
+      function motorPintar(c) {
+        qs('motorAnio').value = c.anio || motorEstado.anio;
+        motorOpciones(qs('motorEtapa'),motorEstado.etapas.filter(function(et){return et.activa!==false;}).map(function(et){return [et.codigo,et.nombre];}),c.etapa);
+        motorOpciones(qs('motorNivel'),Object.keys(motorEstado.niveles).map(function(n){return [n,motorEstado.niveles[n].nombre];}),c.nivel);
+        var area = motorEstado.areas.find(function(a){return a.codigo===c.area || (a.alias || []).indexOf(c.area)>=0;});
+        motorContexto(qs('motorNivel').value,c.grado,area ? area.codigo : c.area);
+        qs('motorSecciones').value = c.secciones || '*';
+        qs('motorActivo').checked = c.activo !== false;
+        qs('motorMotivo').value = '';
+        qs('motorVistaPanel').classList.add('hidden');
+        motorBloques = JSON.parse(JSON.stringify(c.bloques || []));
+        qs('motorVersion').textContent = motorOriginal ? 'Versión ' + c.version +
+          (c.archivado ? ' · Histórica' : c.tieneRespuestas ? ' · Con respuestas. Cree una versión para hacer cambios.' : '') +
+          (c.fecha ? ' · ' + c.fecha : '') + (c.autor ? ' · ' + c.autor : '') + (c.motivo ? ' · ' + c.motivo : '') : 'Instrumento nuevo';
+        motorDibujarBloques();
+        qs('motorGuardar').disabled = Boolean(motorOriginal && (c.archivado || c.tieneRespuestas));
+        qs('motorNuevaVersion').disabled = !motorOriginal || c.archivado;
+      }
+
+      function motorPintarArea() {
+        var a = motorEstado.areas.find(function(item){return item.codigo===qs('motorAreaExistente').value;}) || {};
+        qs('motorCodigoArea').value=a.codigo || ''; qs('motorNombreArea').value=a.nombre || '';
+        qs('motorAreaActiva').checked=a.activo!==false;
+        qs('motorMotivoArea').value='';
+        qs('motorAreaPrimaria').checked=(a.niveles || []).indexOf('PRIMARIA')>=0;
+        qs('motorAreaSecundaria').checked=(a.niveles || []).indexOf('SECUNDARIA')>=0;
+      }
+
+      async function motorLlamar(payload) {
+        var res = await llamarServidor('ecreMotorEvaluaciones',Object.assign({adminToken:adminToken},payload));
+        if (!res || !res.ok) throw new Error(res && (res.mensaje || res.codigo) || 'Operación no confirmada.');
+        return res;
+      }
+
+      async function motorOperacion(accion) {
+        if (motorOcupado) return;
+        motorOcupado = true;
+        qs('motorEstado').textContent = 'Procesando…';
+        try { qs('motorEstado').textContent = await accion(); }
+        catch (err) { qs('motorEstado').textContent = err.message || 'No se pudo completar la operación.'; }
+        finally { motorOcupado = false; }
+      }
+
+      async function motorCargar(id) {
+        motorEstado = await motorLlamar({accion:'leer'});
+        var areas = motorEstado.areas.map(function(a){return [a.codigo,a.nombre+(a.activo===false?' · deshabilitada':'')];});
+        motorOpciones(qs('motorAreaExistente'),[['','Área nueva']].concat(areas),qs('motorAreaExistente').value);
+        motorOpciones(qs('motorExistente'),[['','Instrumento nuevo']].concat(motorEstado.instrumentos.map(function(i) {
+          return [i.id,[i.anio,i.etapa,i.nivel,i.grado,i.area,i.secciones,'v'+i.version,i.archivado?'Histórica':''].filter(Boolean).join(' · ')];
+        })),id);
+        motorPintarArea();
+        motorElegir();
+        qs('motorEditor').classList.remove('hidden');
+      }
+
+      function motorElegir() {
+        motorOriginal = motorEstado.instrumentos.find(function(i){return i.id===qs('motorExistente').value;}) || null;
+        motorImportado = false;
+        motorPintar(motorOriginal || {});
+      }
+
+      function motorMostrarVista(c) {
+        var vista = qs('motorVistaContenido');
+        vista.replaceChildren();
+        var contexto = document.createElement('p');
+        contexto.textContent = [c.anio,c.etapa,c.nivel,c.grado,c.nombreArea || c.area,c.secciones].join(' · ');
+        vista.appendChild(contexto);
+        var activos = c.bloques.filter(function(b){return b.activo;});
+        qs('motorVistaPanel').classList.remove('hidden');
+        qs('motorVistaPanel').open = true;
+        if (!activos.length) {vista.append('No hay bloques habilitados.'); return;}
+        var hoja = document.createElement('div');
+        if (activos.length>1) {
+          var etiqueta = document.createElement('label'), selector = document.createElement('select');
+          etiqueta.textContent='Bloque ';
+          motorOpciones(selector,activos.map(function(b){return [b.id,b.nombre];}),activos[0].id);
+          selector.addEventListener('change',function(){pintarBloque(activos.find(function(b){return b.id===selector.value;}));});
+          etiqueta.appendChild(selector); vista.appendChild(etiqueta);
+        }
+        vista.appendChild(hoja);
+        function pintarBloque(b) {
+          var grupo = document.createElement('fieldset'), titulo = document.createElement('legend');
+          titulo.textContent = b.nombre + ' · ' + b.preguntas + ' preguntas · ' + (b.obligatorio?'Obligatorio':'Opcional');
+          grupo.appendChild(titulo);
+          for (var n=1;n<=b.preguntas;n++) {
+            var fila = document.createElement('p');
+            fila.textContent = n + '. ';
+            b.alternativas.concat(b.blanco?['En blanco']:[]).forEach(function(a) {
+              var boton = document.createElement('button');
+              boton.type = 'button'; boton.disabled = true; boton.textContent = a; fila.appendChild(boton);
+            });
+            grupo.appendChild(fila);
+          }
+          hoja.replaceChildren(grupo);
+        }
+        pintarBloque(activos[0]);
+      }
+
+      qs('motorConsultar').addEventListener('click',function(){motorOperacion(async function(){await motorCargar('');return 'Configuraciones consultadas.';});});
+      qs('motorAreaExistente').addEventListener('change',motorPintarArea);
+      qs('motorExistente').addEventListener('change',motorElegir);
+      qs('motorNivel').addEventListener('change',function(){motorContexto(qs('motorNivel').value);});
+      qs('motorAgregar').addEventListener('click',function(){
+        var n = motorBloques.length+1;
+        while (motorBloques.some(function(b){return b.id==='B'+n;})) n++;
+        motorBloques.push({id:'B'+n,nombre:'Bloque '+n,preguntas:1,alternativas:motorEstado.alternativasDefecto.slice(),blanco:true,obligatorio:true,activo:true});
+        motorDibujarBloques();
+      });
+      qs('motorPlantilla').addEventListener('click',function(){
+        var area = motorEstado.areas.find(function(a){return a.codigo===qs('motorArea').value;});
+        var base = area && (motorEstado.plantillas[area.codigo] || (area.alias || []).map(function(a){return motorEstado.plantillas[a];}).find(Boolean));
+        if (!area || (!area.plantilla && !base)) {qs('motorEstado').textContent='El área todavía carece de plantilla.';return;}
+        motorBloques = area.plantilla ? JSON.parse(JSON.stringify(area.plantilla)) : base.map(function(b){
+          return {id:b[0],nombre:b[1],preguntas:b[2],alternativas:motorEstado.alternativasDefecto.slice(),blanco:true,obligatorio:true,activo:true};
+        });
+        motorDibujarBloques();
+      });
+      qs('motorCopiar').addEventListener('click',function(){
+        var c = motorBorrador();
+        motorOriginal = null; motorImportado = false; qs('motorExistente').value = '';
+        motorPintar(c);
+        qs('motorEstado').textContent = 'Copia preparada. Seleccione el año, etapa o grado de destino antes de guardar.';
+      });
+      function motorGuardarArea(conPlantilla) {
+        motorOperacion(async function(){
+          var niveles = [];
+          if (qs('motorAreaPrimaria').checked) niveles.push('PRIMARIA');
+          if (qs('motorAreaSecundaria').checked) niveles.push('SECUNDARIA');
+          var area = {codigo:qs('motorCodigoArea').value.trim().toUpperCase(),nombre:qs('motorNombreArea').value,
+            niveles:niveles,activo:qs('motorAreaActiva').checked};
+          if (conPlantilla) area.plantilla = motorBloques;
+          var res = await motorLlamar({accion:'area',revision:motorEstado.revisionAreas,codigoAnterior:qs('motorAreaExistente').value,area:area,motivo:qs('motorMotivoArea').value});
+          await motorCargar(motorOriginal && motorOriginal.id);
+          qs('motorAreaExistente').value=res.codigoArea; motorPintarArea();
+          return conPlantilla ? 'Plantilla del área guardada.' : 'Área guardada.';
+        });
+      }
+      qs('motorGuardarArea').addEventListener('click',function(){motorGuardarArea(false);});
+      qs('motorGuardarPlantilla').addEventListener('click',function(){motorGuardarArea(true);});
+      qs('motorVista').addEventListener('click',function(){motorOperacion(async function(){
+        motorMostrarVista((await motorLlamar({accion:'validar',instrumento:motorBorrador()})).instrumento);
+        return 'Vista previa validada.';
+      });});
+      function motorGuardarInstrumento(accion) {
+        motorOperacion(async function(){
+          var res = await motorLlamar({accion:accion,id:motorOriginal && motorOriginal.id,revision:motorOriginal && motorOriginal.revision,
+            instrumento:motorBorrador(),motivo:qs('motorMotivo').value});
+          await motorCargar(res.id);
+          return 'Versión ' + res.version + ' guardada. Genere una sesión nueva para habilitar la digitación.';
+        });
+      }
+      qs('motorGuardar').addEventListener('click',function(){motorGuardarInstrumento(motorOriginal && !motorImportado?'editar':'crear');});
+      qs('motorNuevaVersion').addEventListener('click',function(){motorGuardarInstrumento('version');});
+      qs('motorExportar').addEventListener('click',function(){motorOperacion(async function(){
+        if (!motorOriginal) throw new Error('Seleccione un instrumento guardado para exportar su configuración.');
+        var c = motorOriginal;
+        var datos = {formato:'ecre-instrumento',formatoVersion:1, instrumento:{anio:c.anio,etapa:c.etapa,nivel:c.nivel,grado:c.grado,
+          area:c.area,secciones:c.secciones,activo:c.activo,bloques:c.bloques},versionOrigen:c.version};
+        var url = URL.createObjectURL(new Blob([JSON.stringify(datos,null,2)],{type:'application/json'}));
+        var enlace = document.createElement('a');
+        enlace.href=url; enlace.download='ecre-instrumento-v'+c.version+'.json'; enlace.click();
+        setTimeout(function(){URL.revokeObjectURL(url);},1000);
+        return 'Respaldo JSON exportado.';
+      });});
+      qs('motorImportar').addEventListener('click',function(){motorOperacion(async function(){
+        var archivo = qs('motorArchivo').files[0];
+        if (!archivo || archivo.size>100000) throw new Error('Seleccione un respaldo JSON de instrumento de hasta 100 KB.');
+        var datos = JSON.parse(await archivo.text());
+        if (!datos || datos.formato!=='ecre-instrumento' || datos.formatoVersion!==1) throw new Error('Formato de respaldo ECRE incompatible.');
+        var c = (await motorLlamar({accion:'validar',instrumento:datos.instrumento})).instrumento;
+        motorOriginal=null; motorImportado=true; qs('motorExistente').value='';
+        motorPintar(c); motorMostrarVista(c);
+        return 'Respaldo validado. Revise la vista previa y guarde en un contexto disponible.';
+      });});
+
       qs('btnPrepararBloques').addEventListener('click', async function () {
         var boton = qs('btnPrepararBloques');
         boton.disabled = true;
@@ -1014,6 +1315,7 @@
       });
 
       qs('btnMostrarConfig').addEventListener('click', function () {
+        qs('motorEvaluaciones').open = true;
         qs('panelConfiguracion').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
 

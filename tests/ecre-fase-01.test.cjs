@@ -9,210 +9,9 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const { ECRE_ESQUEMA, crearMotorEcre } = require('../ecre/apps-script/Codigo.gs');
+const { ECRE_ESQUEMA } = require('../ecre/apps-script/Codigo.gs');
 
-/* =========================================================================
- * Doble sintético en memoria de Google Sheets / Apps Script (100 % ficticio)
- * ========================================================================= */
-function crearEntornoAppsScriptSintetico(opciones = {}) {
-  let relojMs = opciones.ahoraInicialMs || Date.parse('2026-04-15T09:00:00-05:00');
-  let bloqueado = false;
-  let fallarEscrituraRespuestas = false;
-  let contadorFlush = 0;
-
-  const propiedades = new Map(Object.entries(opciones.propiedades || {}));
-  const hojas = new Map();
-
-  function crearHoja(nombre) {
-    const matriz = [];
-    let filasCongeladas = 0;
-    const sh = {
-      getName: () => nombre,
-      getLastRow: () => matriz.length,
-      getLastColumn: () => matriz.reduce((max, f) => Math.max(max, f.length), 0),
-      setFrozenRows: (n) => { filasCongeladas = n; },
-      getFrozenRows: () => filasCongeladas,
-      appendRow: (fila) => {
-        if (nombre === 'RESPUESTAS' && fallarEscrituraRespuestas) {
-          throw new Error('Fallo sintético de escritura en Google Sheets');
-        }
-        matriz.push(fila.map(v => (v === undefined ? '' : v)));
-      },
-      getRange: (row, col, numRows = 1, numCols = 1) => ({
-        createTextFinder: id => {
-          const finder={matchEntireCell:()=>finder,matchCase:()=>finder,useRegularExpression:()=>finder,
-            findAll:()=>matriz.slice(row-1,row-1+numRows).flatMap((r,i)=>String(r[col-1])===id?[{getRow:()=>row+i}]:[])};
-          return finder;
-        },
-        getValues: () => {
-          const out = [];
-          for (let r = 0; r < numRows; r++) {
-            const filaOrig = matriz[row - 1 + r] || [];
-            const sub = [];
-            for (let c = 0; c < numCols; c++) {
-              sub.push(filaOrig[col - 1 + c] === undefined ? '' : filaOrig[col - 1 + c]);
-            }
-            out.push(sub);
-          }
-          return out;
-        },
-        setValues: (vals) => {
-          for (let r = 0; r < numRows; r++) {
-            const idxFila = row - 1 + r;
-            while (matriz.length <= idxFila) matriz.push([]);
-            for (let c = 0; c < numCols; c++) {
-              matriz[idxFila][col - 1 + c] = vals[r][c];
-            }
-          }
-        },
-        setValue: (val) => {
-          while (matriz.length < row) matriz.push([]);
-          matriz[row - 1][col - 1] = val;
-        },
-        setFontWeight: () => {}
-      }),
-      _matriz: matriz
-    };
-    hojas.set(nombre, sh);
-    return sh;
-  }
-
-  const libro = {
-    getSheetByName: (n) => hojas.get(n) || null,
-    insertSheet: (n) => {
-      if (hojas.has(n)) throw new Error('Hoja duplicada: ' + n);
-      return crearHoja(n);
-    }
-  };
-
-  let seqUuid = 1;
-  const env = {
-    SpreadsheetApp: {
-      getActiveSpreadsheet: () => libro,
-      openById: (id) => (id === 'ID_INEXISTENTE' ? null : libro),
-      flush: () => { contadorFlush++; }
-    },
-    LockService: {
-      getScriptLock: () => ({
-        tryLock: () => {
-          if (bloqueado) return false;
-          bloqueado = true;
-          return true;
-        },
-        releaseLock: () => { bloqueado = false; }
-      })
-    },
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: (k) => (propiedades.has(k) ? propiedades.get(k) : null),
-        setProperty: (k, v) => { propiedades.set(k, String(v)); }
-      })
-    },
-    HtmlService: {
-      XFrameOptionsMode: { DEFAULT: 'DEFAULT' },
-      createHtmlOutputFromFile: (archivo) => {
-        const estadoHtml = { archivo, titulo: '', metas: [], xframe: '' };
-        const api = {
-          setTitle: (t) => { estadoHtml.titulo = t; return api; },
-          addMetaTag: (k, v) => { estadoHtml.metas.push([k, v]); return api; },
-          setXFrameOptionsMode: (m) => { estadoHtml.xframe = m; return api; },
-          _inspeccionar: () => estadoHtml
-        };
-        return api;
-      }
-    },
-    Session: {
-      getActiveUser: () => ({ getEmail: () => opciones.emailActivo || '' }),
-      getEffectiveUser: () => ({ getEmail: () => opciones.emailEfectivo || 'propietario.sintetico@ie22375.test' })
-    },
-    Utilities: {
-      DigestAlgorithm: { SHA_256: 'SHA_256' },
-      Charset: { UTF_8: 'UTF_8' },
-      computeDigest: (_alg, texto) => Array.from(crypto.createHash('sha256').update(String(texto), 'utf8').digest()),
-      getUuid: () => crypto.randomUUID(),
-      base64EncodeWebSafe: (str) => Buffer.from(String(str), 'utf8').toString('base64url'),
-      base64DecodeWebSafe: (b64) => Buffer.from(String(b64), 'base64url'),
-      newBlob: (buf) => ({ getDataAsString: () => Buffer.from(buf).toString('utf8') }),
-      formatDate: (d) => d.toISOString()
-    },
-    now: () => new Date(relojMs)
-  };
-
-  if (opciones.cache) env.CacheService={getScriptCache:()=>({
-    get:k=>opciones.cache.get(k)||null,put:(k,v)=>opciones.cache.set(k,v),
-    remove:k=>opciones.cache.delete(k),removeAll:keys=>keys.forEach(k=>opciones.cache.delete(k))
-  })};
-  const motor = crearMotorEcre(env);
-
-  return {
-    motor,
-    libro,
-    hojas,
-    propiedades,
-    avanzarTiempoMs: (ms) => { relojMs += ms; },
-    fijarBloqueoOcupado: (valor) => { bloqueado = Boolean(valor); },
-    fijarFalloEscrituraRespuestas: (valor) => { fallarEscrituraRespuestas = Boolean(valor); },
-    obtenerFlushCount: () => contadorFlush
-  };
-}
-
-function sembrarBaseFicticiaCompleta(ctx, claveAdmin = 'CLAVE-SINTETICA-TEST') {
-  /* Configurar propietario en modo editor simulado */
-  const ctxProp = crearEntornoAppsScriptSintetico({
-    emailActivo: 'pip.ficticio@ie22375.test',
-    emailEfectivo: 'pip.ficticio@ie22375.test'
-  });
-  ctxProp.motor.configurarClaveInicialPropietario(claveAdmin);
-  for (const [k, v] of ctxProp.propiedades.entries()) {
-    ctx.propiedades.set(k, v);
-  }
-  const auth = ctx.motor.autenticarAdmin({ clave: claveAdmin });
-  assert.equal(auth.ok, true);
-  const init = ctx.motor.inicializarBase({ adminToken: auth.adminToken });
-  assert.equal(init.ok, true);
-
-  const shPadron = ctx.libro.getSheetByName('PADRON');
-  const shEval = ctx.libro.getSheetByName('EVALUACIONES');
-
-  /* Estudiantes exclusivamente ficticios (incluye columna extra para probar que nunca se expone) */
-  const estudiantes = [
-    ['EST-FICT-S2A-01', 'COD-9001', 'QUISPE MENDOZA', 'Ana Lucía', 'SECUNDARIA', '2', 'A', 1, 'ACTIVO', '2026', '2026-04-01'],
-    ['EST-FICT-S2A-02', 'COD-9002', 'ROJAS HUAMÁN', 'Bruno Mateo', 'SECUNDARIA', '2', 'A', 2, 'ACTIVO', '2026', '2026-04-01'],
-    ['EST-FICT-S2A-03', 'COD-9003', 'TORRES SALAZAR', 'Carla Sofía', 'SECUNDARIA', '2', 'A', 3, 'RETIRADO', '2026', '2026-04-01'],
-    ['EST-FICT-S2B-01', 'COD-9004', 'FLORES VARGAS', 'Diego Martín', 'SECUNDARIA', '2', 'B', 1, 'ACTIVO', '2026', '2026-04-01'],
-    ['EST-FICT-P2A-01', 'COD-9005', 'CHÁVEZ PEÑA', 'Elena Valeria', 'PRIMARIA', '2', 'A', 1, 'ACTIVO', '2026', '2026-04-01'],
-    ['EST-FICT-S5U-01', 'COD-9006', 'PAREDES CASTRO', 'Fabián Gabriel', 'SECUNDARIA', '5', 'ÚNICA', 1, 'ACTIVO', '2026', '2026-04-01']
-  ];
-  estudiantes.forEach(f => shPadron.appendRow(f));
-
-  /* Evaluaciones configurables (cantidad variable de preguntas y las 6 áreas solicitadas) */
-  const evaluaciones = [
-    ['EV-2026-ENT-S2-MAT', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'MAT', 'Matemática', 5, 'A,B,C,D', 'SI', 'HABILITADA', '5 preg prueba', '2026-04-01'],
-    ['EV-2026-ENT-S2-COM', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'COM', 'Comunicación', 8, 'A,B,C,D', 'SI', 'HABILITADA', '8 preg prueba', '2026-04-01'],
-    ['EV-2026-ENT-S2-DPCC', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'DPCC', 'DPCC', 6, 'A,B,C,D', 'SI', 'HABILITADA', '6 preg DPCC', '2026-04-01'],
-    ['EV-2026-ENT-S2-CCSS', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'CCSS', 'Ciencias Sociales', 6, 'A,B,C,D', 'SI', 'HABILITADA', '6 preg CCSS', '2026-04-01'],
-    ['EV-2026-ENT-S2-ING', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'ING', 'Inglés', 6, 'A,B,C,D', 'SI', 'HABILITADA', '6 preg ING', '2026-04-01'],
-    ['EV-2026-ENT-S2-CYT', '2026', 'ENTRADA', 'SECUNDARIA', '2', 'A,B', 'CYT', 'Ciencia y Tecnología', 10, 'A,B,C,D', 'SI', 'HABILITADA', '10 preg CYT', '2026-04-01'],
-    ['EV-2026-ENT-P2-COM', '2026', 'ENTRADA', 'PRIMARIA', '2', 'A', 'COM', 'Comunicación', 4, 'A,B,C', 'SI', 'HABILITADA', 'Primaria 3 alternativas', '2026-04-01'],
-    ['EV-2026-PRO-S2-MAT', '2026', 'PROCESO', 'SECUNDARIA', '2', 'A,B', 'MAT', 'Matemática', 6, 'A,B,C,D', 'SI', 'CERRADA', 'Evaluación aún no abierta', '2026-04-01'],
-    ['EV-2026-SAL-S5-MAT', '2026', 'SALIDA', 'SECUNDARIA', '5', 'ÚNICA', 'MAT', 'Matemática', 12, 'A,B,C,D', 'SI', 'HABILITADA', 'Salida 5to', '2026-04-01']
-  ];
-  evaluaciones.forEach(f => shEval.appendRow(f));
-
-  const sesion = ctx.motor.crearSesionDigitacion({
-    adminToken: auth.adminToken,
-    anioLectivo: '2026',
-    etapasPermitidas: '*',
-    nivelesPermitidos: '*',
-    gradosPermitidos: '*',
-    seccionesPermitidas: '*',
-    duracionMin: 120,
-    descripcionAula: 'AIP 15 PC Sintético'
-  });
-  assert.equal(sesion.ok, true);
-
-  return { adminToken: auth.adminToken, sesionToken: sesion.sesionToken, sesionId: sesion.sesionId };
-}
+const { crearEntornoAppsScriptSintetico, sembrarBaseFicticiaCompleta } = require('../ecre/demo/ecre-fixture.cjs');
 
 /* =========================================================================
  * DOM sintético ligero para ejecutar Digitacion.html y Menu.html en node:vm
@@ -1090,13 +889,20 @@ test('9. Entorno de demostración sintético opera aislado, simula fallos sin fa
   assert.equal(guardado.conteoMarcadas, 19);
   assert.equal(guardado.conteoBlanco, 2);
 });
-for(const clientes of [15,35,50,70])test('Ráfaga simultánea con recuperación y confirmación física: '+clientes,()=>{
- const ctx=crearEntornoAppsScriptSintetico(),{sesionToken}=sembrarBaseFicticiaCompleta(ctx);
+for(const administrado of [false,true]) for(const clientes of [15,35,50,70])test('Ráfaga simultánea con recuperación y confirmación física: '+clientes+(administrado?' · motor configurable':''),()=>{
+ const ctx=crearEntornoAppsScriptSintetico(),{adminToken,sesionToken:legacyToken}=sembrarBaseFicticiaCompleta(ctx);
+ let sesionToken=legacyToken;
  const cola=[],confirmados=new Map(),latencias=[];
  let libre=0,reintentos=0,ocupados=0;
  const respuestas=ctx.libro.getSheetByName('RESPUESTAS');
  const evaluacionId='EV-2026-ENT-S2-MAT';
  for(const id of ['C1','C2'])ctx.libro.getSheetByName('BLOQUES').appendRow([id,evaluacionId,id,id,id==='C1'?1:2,5,'A,B,C,D','SI','SI','HABILITADO',1,'']);
+ if(administrado){
+  const m=(p)=>ctx.motor.motorEvaluaciones({adminToken,...p});
+  const original=m({accion:'leer'}).instrumentos.find(i=>i.id===evaluacionId);
+  assert.equal(m({accion:'editar',id:evaluacionId,revision:original.revision,instrumento:original,motivo:'Instrumento ficticio para concurrencia'}).ok,true);
+  sesionToken=ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026',evaluacionesPermitidas:evaluacionId}).sesionToken;
+ }
  const bloques=ctx.motor.validarSesionDigitacion({sesionToken}).evaluaciones.find(e=>e.evaluacionId===evaluacionId).bloques;
  for(let i=0;i<clientes;i++){
   const id='FICT-EST-'+Math.floor(i/2),bloque=bloques[i%2];
@@ -1247,4 +1053,112 @@ test('La preparación inicial es administrativa, idempotente y preserva instrume
     grado:'2',seccion:'A',areaCodigo:'DPCC',estudianteId:'EST-FICT-S2A-01',respuestas:Array(30).fill('A')};
   assert.equal(ctx.motor.guardarRespuestasDigitacion(p).codigo,'BLOQUE_NO_VIGENTE');
   assert.equal(ctx.motor.guardarRespuestasDigitacion({...p,bloqueId:single.bloqueId,bloqueVersion:single.version,bloqueRevision:single.revision}).ok,true);
+});
+
+test('Motor configurable: editor autorizado, contextos independientes y validación sin escrituras', () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const {adminToken,sesionToken} = sembrarBaseFicticiaCompleta(ctx);
+  const motor = (p) => ctx.motor.motorEvaluaciones({adminToken,...p});
+  const leer = () => motor({accion:'leer'});
+  const obtener = id => leer().instrumentos.find(i => i.id===id);
+  const guardar = (accion, instrumento, extra={}) => motor({accion,instrumento,motivo:'Prueba ficticia',...extra});
+  assert.equal(ctx.motor.motorEvaluaciones({accion:'leer',sesionToken}).codigo,'ADMIN_NO_AUTORIZADO');
+  assert.equal(ctx.motor.motorEvaluaciones({accion:'crear',sesionToken}).codigo,'ADMIN_NO_AUTORIZADO');
+
+  const com = obtener('EV-2026-ENT-S2-COM');
+  const bloque = (id,nombre,preguntas) => ({id,nombre,preguntas,alternativas:['A','B'],blanco:false,obligatorio:true,activo:true});
+  let lectura = bloque('LEC','Lectura',18), escritura = bloque('ESC','Escritura',7);
+  for (const preguntas of [7,15,20]) {
+    escritura = {...escritura,preguntas,alternativas:['S','N'],obligatorio:false};
+    const previo = obtener(com.id);
+    const r = guardar('editar',{...previo,bloques:[escritura,{...lectura,preguntas:24}]},{id:com.id,revision:previo.revision});
+    assert.equal(r.ok,true,JSON.stringify(r));
+    assert.deepEqual(obtener(com.id).bloques.map(b=>b.preguntas),[preguntas,24]);
+  }
+  assert.equal(guardar('editar',com,{id:com.id,revision:com.revision}).codigo,'MOTOR_CONFLICTO');
+  const mat = obtener('EV-2026-ENT-S2-MAT');
+  for (const cantidad of [1,2,3]) {
+    const vigente = obtener(mat.id);
+    const bloques = Array.from({length:cantidad},(_,i)=>bloque('CUAD'+(i+1),'Cuadernillo '+(i+1),21));
+    assert.equal(guardar('editar',{...vigente,bloques},{id:mat.id,revision:vigente.revision}).ok,true);
+    assert.equal(obtener(mat.id).bloques.length,cantidad);
+  }
+  const area = {codigo:'ARTE',nombre:'Arte y Cultura',niveles:['SECUNDARIA'],activo:true};
+  const revision = leer().revisionAreas;
+  assert.equal(motor({accion:'area',revision,area,motivo:'Área ficticia'}).ok,true);
+  assert.equal(motor({accion:'area',revision,area,motivo:'Cambio concurrente'}).codigo,'MOTOR_CONFLICTO');
+  const origen = {...obtener(com.id),area:'ARTE',bloques:[bloque('GENERAL','General',25)]};
+  const copia = guardar('crear',origen);
+  assert.equal(copia.ok,true,JSON.stringify(copia));
+  for (const [destino,preguntas] of [[{grado:'3'},30],[{etapa:'SALIDA'},40],[{anio:'2027'},36]]) {
+    const propuesta = {...origen,...destino,bloques:[bloque('GENERAL','General',preguntas)]};
+    const antes = ctx.libro.getSheetByName('EVALUACIONES').getLastRow();
+    const validada = motor({accion:'validar',instrumento:JSON.parse(JSON.stringify(propuesta))});
+    assert.equal(validada.ok,true);
+    assert.equal(ctx.libro.getSheetByName('EVALUACIONES').getLastRow(),antes);
+    const r = guardar('crear',validada.instrumento);
+    assert.equal(r.ok,true);
+    assert.equal(obtener(r.id).bloques[0].preguntas,preguntas);
+  }
+  assert.equal(guardar('crear',origen).codigo,'MOTOR_DUPLICADO');
+  assert.equal(motor({accion:'validar',instrumento:{...origen,bloques:[{...origen.bloques[0],alternativas:['a','A']}]}}).codigo,'MOTOR_INVALIDO');
+  assert.equal(obtener(copia.id).bloques[0].preguntas,25);
+});
+
+test('Versiones y sesiones conservan los originales y bloquean formularios obsoletos', () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const {adminToken,sesionToken:legacyToken} = sembrarBaseFicticiaCompleta(ctx);
+  const motor = (p) => ctx.motor.motorEvaluaciones({adminToken,motivo:'Prueba de versionado',...p});
+  const leer = () => motor({accion:'leer'});
+  const original = leer().instrumentos.find(i=>i.area==='MAT' && i.etapa==='ENTRADA');
+  const edit = (accion, i, bloques) => motor({accion,id:i.id,revision:i.revision,instrumento:{...i,bloques}});
+  const sesion = () => ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026'}).sesionToken;
+  const catalogo = token => ctx.motor.validarSesionDigitacion({sesionToken:token}).evaluaciones;
+  const get = id => leer().instrumentos.find(i=>i.id===id);
+  const payload = (sesionToken,ev,solicitudId,estudianteId='EST-FICT-S2A-01') => {
+    const b = ev.bloques[0];
+    return {sesionToken,solicitudId,evaluacionId:ev.evaluacionId,etapa:ev.etapa,nivel:ev.nivel,grado:ev.grado,
+      seccion:'A',areaCodigo:ev.areaCodigo,estudianteId,bloqueId:b.bloqueId,bloqueVersion:b.version,bloqueRevision:b.revision,
+      respuestas:Array(b.cantidadPreguntas).fill(b.alternativas[0])};
+  };
+  const anterior = payload(legacyToken,catalogo(legacyToken).find(e=>e.evaluacionId===original.id),'SOL-ANTIGUA');
+  const bloques = original.bloques.map(b=>({...b,preguntas:7,alternativas:['S','N']}));
+  assert.equal(edit('editar',original,bloques).ok,true);
+  assert.equal(ctx.motor.guardarRespuestasDigitacion(anterior).ok,false);
+  assert.equal(catalogo(legacyToken).some(e=>e.evaluacionId===original.id),false);
+
+  const token1 = sesion();
+  const abierta = payload(token1,catalogo(token1).find(e=>e.evaluacionId===original.id),'SOL-ABIERTA');
+  const previo = get(original.id);
+  assert.equal(edit('editar',previo,[{...bloques[0],preguntas:15}]).ok,true);
+  assert.equal(ctx.motor.guardarRespuestasDigitacion(abierta).ok,false);
+  const token2 = sesion();
+  const usado = payload(token2,catalogo(token2).find(e=>e.evaluacionId===original.id),'SOL-CONSERVADA');
+  const registro = ctx.motor.guardarRespuestasDigitacion(usado);
+  assert.equal(registro.ok,true,JSON.stringify(registro));
+  const hoja = ctx.libro.getSheetByName('RESPUESTAS');
+  const historico = structuredClone(hoja._matriz[1]);
+  const instrumentoAnterior = get(original.id);
+  assert.equal(edit('editar',instrumentoAnterior,bloques).codigo,'MOTOR_HISTORICO');
+  const v2 = edit('version',instrumentoAnterior,[{...bloques[0],preguntas:20}]);
+  assert.equal(v2.ok,true,JSON.stringify(v2));
+  assert.equal(v2.version,2);
+  assert.notEqual(v2.id,original.id);
+  assert.equal(get(original.id).archivado,true);
+  assert.equal(get(original.id).bloques[0].preguntas,15);
+  assert.deepEqual(hoja._matriz[1],historico);
+  assert.equal(ctx.motor.verificarSolicitudDigitacion(usado).registroId,registro.registroId);
+  assert.equal(ctx.motor.guardarRespuestasDigitacion({...usado,solicitudId:'SOL-OBSOLETA',estudianteId:'EST-FICT-S2A-02'}).codigo,'INSTRUMENTO_NO_VIGENTE');
+  assert.equal(catalogo(token2).some(e=>[v2.id,original.id].includes(e.evaluacionId)),false);
+
+  const token3 = sesion();
+  const nueva = catalogo(token3).find(e=>e.evaluacionId===v2.id);
+  assert.equal(nueva.bloques[0].cantidadPreguntas,20);
+  const p = payload(token3,nueva,'SOL-DESHABILITADA');
+  const e = leer();
+  const area = e.areas.find(a=>a.codigo==='MAT');
+  assert.equal(motor({accion:'area',revision:e.revisionAreas,codigoAnterior:'MAT',area:{...area,codigo:'MAT2',nombre:'Matemática revisada',activo:false}}).ok,true);
+  assert.equal(ctx.motor.guardarRespuestasDigitacion(p).codigo,'INSTRUMENTO_NO_VIGENTE');
+  assert.equal(catalogo(token3).some(e=>e.evaluacionId===v2.id),false);
+  assert.deepEqual(hoja._matriz[1],historico);
 });
