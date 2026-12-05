@@ -620,6 +620,7 @@
             </p>
           </div>
           <button id="btnInicializarEsquema" type="button" class="btn btn-outline">Inicializar / Verificar hojas ECRE_IE22375</button>
+          <button id="btnPrepararBloques" type="button" class="btn btn-outline" title="Solo evaluaciones del año activo sin bloques ni respuestas">Preparar bloques iniciales</button>
         </div>
 
         <form id="formNuevaSesion" class="form-grid">
@@ -924,6 +925,25 @@
           informarEstado(err.message || 'Error al inicializar esquema.', 'error');
         } finally {
           qs('btnInicializarEsquema').disabled = false;
+        }
+      });
+
+      qs('btnPrepararBloques').addEventListener('click', async function () {
+        var boton = qs('btnPrepararBloques');
+        boton.disabled = true;
+        try {
+          var res = await llamarServidor('ecrePrepararBloquesIniciales', {
+            adminToken: adminToken, anioLectivo: qs('inputAnioLectivo').value
+          });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudieron preparar los bloques iniciales.', 'error');
+            return;
+          }
+          informarEstado(res.bloquesAgregados + ' bloques agregados · ' + res.evaluacionesPreservadas + ' evaluaciones preservadas.', 'ok');
+        } catch (err) {
+          informarEstado(err.message || 'Error al preparar los bloques.', 'error');
+        } finally {
+          boton.disabled = false;
         }
       });
 

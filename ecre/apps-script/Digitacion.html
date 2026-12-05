@@ -531,7 +531,7 @@
             <label for="selSeccion">Sección</label>
             <select id="selSeccion"></select>
           </div>
-          <div class="field">
+          <div class="field hidden" id="campoBloque">
             <label for="selBloque">Bloque</label><select id="selBloque"></select>
           </div><div class="field"><label for="selEstacion">Estación</label>
             <select id="selEstacion">
@@ -1025,6 +1025,7 @@
       function aplicarEvaluacionActiva(ev, preferido) {
         estado.instrumento = ev;
         var bloques = ev && ev.bloques || [];
+        qs('campoBloque').classList.toggle('hidden', bloques.length < 2);
         var id = llenarSelect(qs('selBloque'), bloques.map(function(b){return {value:b.bloqueId,label:b.nombre+' · '+b.cantidadPreguntas+' preguntas'};}), preferido);
         var bloque = bloques.find(function(b){return b.bloqueId===id;});
         ev = bloque ? Object.assign({}, ev, bloque) : null;
@@ -1038,7 +1039,7 @@
           actualizarIndicadores();
           return;
         }
-        resumenEl.textContent = ev.areaNombre + ' · ' + ev.cantidadPreguntas + ' preguntas (' + ev.alternativas.join(', ') + (ev.permiteBlanco ? ' + En blanco' : '') + ')';
+        resumenEl.textContent = ev.areaNombre + ' · ' + ev.nombre + ' · ' + ev.cantidadPreguntas + ' preguntas (' + ev.alternativas.join(', ') + (ev.permiteBlanco ? ' + En blanco' : '') + ')';
         estado.respuestas = new Array(ev.cantidadPreguntas).fill(null);
         estado.preguntaActiva = 1;
         estado.solicitudId = nuevoSolicitudId();

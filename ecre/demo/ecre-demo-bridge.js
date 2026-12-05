@@ -165,6 +165,7 @@
       }
     } catch (_) {}
     var inicial = crearEstadoInicialDemo();
+    prepararBloquesDemo(inicial,cfgMapa(inicial).ANIO_LECTIVO);
     guardarBaseDemo(inicial);
     return inicial;
   }
@@ -213,7 +214,14 @@
     return token && String(token).indexOf('DEMO-ADM-TOKEN-') === 0;
   }
 
-  function bloquesDemo(ev) {
+  function bloquesDemo(ev,db) {
+    var filas = (db.BLOQUES || []).filter(function (b) { return b.EVALUACION_ID === ev.EVALUACION_ID; });
+    if (filas.length) return filas.filter(function (b) { return b.ESTADO === 'HABILITADO'; }).sort(function (a,b) {
+      return a.ORDEN-b.ORDEN || a.BLOQUE_ID.localeCompare(b.BLOQUE_ID);
+    }).map(function (b) {
+      return {bloqueId:b.BLOQUE_ID,nombre:b.NOMBRE_BLOQUE,cantidadPreguntas:b.CANTIDAD_PREGUNTAS,alternativas:b.ALTERNATIVAS.split(','),
+        permiteBlanco:b.PERMITE_BLANCO!=='NO',version:String(b.VERSION),revision:'demo-'+sha256SimpleDemo(JSON.stringify(b))};
+    });
     var modelos = {
       'ECRE-2026-SAL-SEC-2-MAT':[['C1','Cuadernillo 1',21],['C2','Cuadernillo 2',21]],
       'ECRE-2026-SAL-SEC-2-COM':[['LEC','Lectura',18],['ESC','Escritura',7]]
@@ -222,6 +230,31 @@
       return {bloqueId:r[0],nombre:r[1],cantidadPreguntas:r[2],alternativas:r[0]==='ESC'?['S','N']:ev.ALTERNATIVAS.split(','),
         permiteBlanco:ev.PERMITE_BLANCO!=='NO',version:'1',revision:'demo-'+r.join('-')};
     });
+  }
+
+  function prepararBloquesDemo(db, anio) {
+    var modelos = {
+      COM:[['LEC','Lectura',18],['ESC','Escritura',7]],
+      MAT:[['C1','Cuadernillo 1',21],['C2','Cuadernillo 2',21]],
+      DPCC:[['GENERAL','General',30]], CCSS:[['GENERAL','General',30]],
+      ING:[['GENERAL','General',30]], CYT:[['GENERAL','General',30]]
+    };
+    if (!db.BLOQUES) db.BLOQUES = [];
+    var preparadas = 0, preservadas = 0, agregadas = 0;
+    db.EVALUACIONES.filter(function (ev) { return String(ev.ANIO_LECTIVO) === anio && modelos[ev.AREA_CODIGO]; }).forEach(function (ev) {
+      if (db.BLOQUES.concat(db.RESPUESTAS).some(function (fila) { return fila.EVALUACION_ID === ev.EVALUACION_ID; })) {
+        preservadas++;
+        return;
+      }
+      modelos[ev.AREA_CODIGO].forEach(function (b,i) {
+        db.BLOQUES.push({BLOQUE_ID:b[0],EVALUACION_ID:ev.EVALUACION_ID,NOMBRE_BLOQUE:b[1],ORDEN:i+1,CANTIDAD_PREGUNTAS:b[2],
+          ALTERNATIVAS:ev.ETAPA==='SALIDA' && b[0]==='ESC' ? 'S,N' : ev.ALTERNATIVAS,PERMITE_BLANCO:ev.PERMITE_BLANCO,
+          ESTADO:'HABILITADO',VERSION:'1'});
+        agregadas++;
+      });
+      preparadas++;
+    });
+    return {ok:true,evaluacionesPreparadas:preparadas,evaluacionesPreservadas:preservadas,bloquesAgregados:agregadas};
   }
 
   function validarSesionDemo(db, sesionToken) {
@@ -328,6 +361,15 @@
       };
     },
 
+    ecrePrepararBloquesIniciales: function (p) {
+      if (!verificarAdminDemo(p && p.adminToken)) return {ok:false,codigo:'ADMIN_NO_AUTORIZADO'};
+      var db = leerBaseDemo(), anio = cfgMapa(db).ANIO_LECTIVO;
+      if (p.anioLectivo !== anio) return {ok:false,codigo:'ANIO_INVALIDO',mensaje:'Aplique primero el año académico.'};
+      var res = prepararBloquesDemo(db,anio);
+      if (res.bloquesAgregados) guardarBaseDemo(db);
+      return res;
+    },
+
     ecreGuardarConfiguracionAnio: function (p) {
       if (!verificarAdminDemo(p && p.adminToken)) return { ok: false, codigo: 'ADMIN_NO_AUTORIZADO', mensaje: 'No autorizado.' };
       var anio = String((p && p.anioLectivo) || '').trim();
@@ -430,6 +472,7 @@
           permitido(nivelesSes, ev.NIVEL) &&
           permitido(gradosSes, ev.GRADO);
       }).map(function (ev) {
+        var bloques = bloquesDemo(ev,db);
         return {
           evaluacionId: ev.EVALUACION_ID,
           anioLectivo: ev.ANIO_LECTIVO,
@@ -439,12 +482,12 @@
           seccionesHabilitadas: listaAlcance(ev.SECCIONES_HABILITADAS).filter(function (s) { return s === '*' || permitido(secsSes, s); }),
           areaCodigo: ev.AREA_CODIGO,
           areaNombre: ev.AREA_NOMBRE,
-          bloques:bloquesDemo(ev),
-          cantidadPreguntas: Number(ev.CANTIDAD_PREGUNTAS),
-          alternativas: String(ev.ALTERNATIVAS).split(','),
-          permiteBlanco: ev.PERMITE_BLANCO !== 'NO'
+          bloques:bloques,
+          cantidadPreguntas: bloques.length ? bloques[0].cantidadPreguntas : 0,
+          alternativas: bloques.length ? bloques[0].alternativas : [],
+          permiteBlanco: bloques.length > 0 && bloques[0].permiteBlanco
         };
-      }).filter(function (ev) { return ev.seccionesHabilitadas.length > 0; });
+      }).filter(function (ev) { return ev.bloques.length > 0 && ev.seccionesHabilitadas.length > 0; });
 
       return {
         ok: true,
@@ -538,7 +581,7 @@
       var ev = db.EVALUACIONES.find(function (x) { return x.EVALUACION_ID === p.evaluacionId && x.ESTADO === 'HABILITADA'; });
       if (!ev) return { ok: false, codigo: 'EVALUACION_NO_HABILITADA', mensaje: 'La evaluación seleccionada no está habilitada.' };
 
-      var bloque=bloquesDemo(ev).find(function(b){return b.bloqueId===(p.bloqueId||'GENERAL');});
+      var bloque=bloquesDemo(ev,db).find(function(b){return b.bloqueId===(p.bloqueId||'GENERAL');});
       if (!bloque || (p.bloqueId && (p.bloqueVersion!==bloque.version || p.bloqueRevision!==bloque.revision))) return {ok:false,codigo:'BLOQUE_NO_VIGENTE'};
       var respuestas = Array.isArray(p.respuestas) ? p.respuestas : [];
       if (respuestas.length !== bloque.cantidadPreguntas) {
@@ -676,6 +719,7 @@
     leerBase: leerBaseDemo,
     reiniciarBase: function () {
       var limpio = crearEstadoInicialDemo();
+      prepararBloquesDemo(limpio,cfgMapa(limpio).ANIO_LECTIVO);
       guardarBaseDemo(limpio);
       try { localStorage.removeItem(DEMO_FAULT_KEY); } catch (_) {}
       return limpio;

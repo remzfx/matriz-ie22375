@@ -87,8 +87,18 @@ Sirva el repositorio con cualquier servidor estático local y abra `/ecre/index.
 
 ### Instrumentos con bloques
 
-La inicialización administrativa agrega la hoja BLOQUES y tres columnas al final de RESPUESTAS. Las filas históricas conservan sus valores, sus SHA y su posición. Antes de habilitar digitación, verificar los encabezados de RESPUESTAS en el orden documentado. Una evaluación sin filas de configuración usa el bloque virtual reservado GENERAL y las reglas del instrumento anterior. Las filas antiguas sin identificador corresponden exclusivamente a General.
+La inicialización administrativa agrega la hoja BLOQUES y tres columnas al final de RESPUESTAS. Las filas históricas conservan sus valores, sus SHA y su posición. Antes de habilitar digitación, verificar los encabezados de RESPUESTAS en el orden documentado. Una evaluación sin filas de configuración usa el bloque virtual GENERAL y las reglas del instrumento anterior. Las filas antiguas sin identificador corresponden exclusivamente a General.
 
 Configurar una fila por bloque y evaluación, con identificador estable, nombre, orden, cantidad de preguntas (1 a 200), alternativas separadas por comas, PERMITE_BLANCO y OBLIGATORIO (SI/NO), ESTADO (HABILITADO o CERRADO) y VERSION. Al rectificar el instrumento, incrementar la versión. Un bloque cerrado conserva sus registros. Cada envío guarda una copia de la configuración y su revisión; la versión no abre una segunda oportunidad de envío para el mismo bloque y estudiante.
 
-En la demostración local, seleccionar Salida, Secundaria y Comunicación para alternar Lectura y Escritura. En Salida, Matemática ofrece dos cuadernillos. Estas cantidades pertenecen a la muestra ficticia.
+En el menú administrativo, aplique el año y pulse **Preparar bloques iniciales** después de configurar EVALUACIONES. La operación solo agrega filas al año activo en evaluaciones de las áreas indicadas que carecen tanto de bloques como de respuestas. Se puede repetir al incorporar nuevas evaluaciones. Las alternativas iniciales se heredan de la evaluación o de la configuración general.
+
+| Área | Bloques iniciales |
+| --- | --- |
+| Comunicación | Lectura (18), Escritura (7) |
+| Matemática | Cuadernillo 1 (21), Cuadernillo 2 (21) |
+| DPCC, Ciencias Sociales, Inglés y Ciencia y Tecnología | General (30 por área) |
+
+Use un EVALUACION_ID distinto por instrumento de año, etapa, nivel, grado y área. Para editar, cierre las sesiones de digitación correspondientes y ajuste las filas de BLOQUES por EVALUACION_ID. Use ORDEN para reordenar y CERRADO para deshabilitar. Conserve los identificadores de bloques que ya tienen respuestas. Para un instrumento antiguo con respuestas sin configuración de bloque, cree una evaluación distinta si necesita cambiar su estructura. Las respuestas multibloque guardadas conservan la configuración de su revisión y su recibo puede verificarse con la solicitud original y una sesión autorizada.
+
+Digitación elige automáticamente el único bloque habilitado y muestra el selector cuando hay varios. La demostración usa las mismas cantidades iniciales con datos ficticios y permite probar alternativas distintas por bloque.

@@ -20,10 +20,17 @@ const {chromium}=require(process.env.ECRE_PLAYWRIGHT||'playwright');
   await page.goto('http://127.0.0.1:8136/ecre/apps-script/Digitacion.html?demo=1');
   await page.click('#btnUsarSesionDemo');await page.click('#btnValidarSesion');
   await page.waitForFunction(()=>document.querySelector('#selEstudiante').options.length>1);
+  await page.selectOption('#selNivel','SECUNDARIA');
+  await page.selectOption('#selArea','DPCC');
+  await page.waitForFunction(()=>document.querySelector('#selBloque').value==='GENERAL' &&
+   document.querySelector('#resumenEvaluacionActiva').textContent.includes('General · 30 preguntas'));
+  assert.equal(await page.locator('#selBloque').isVisible(),false);
   await page.selectOption('#selEtapa','SALIDA');
   await page.selectOption('#selNivel','SECUNDARIA');
   await page.selectOption('#selArea','COM');
   await page.waitForFunction(()=>document.querySelector('#selBloque').value==='LEC' && document.querySelector('#selEstudiante').options.length>1);
+  assert.equal(await page.locator('#selBloque').isVisible(),true);
+  assert.deepEqual(await page.locator('#selBloque option').allTextContents(),['Lectura · 18 preguntas','Escritura · 7 preguntas']);
   await page.selectOption('#selEstudiante',{index:1});
   const before=await page.evaluate(()=>calls.slice());
   for(const btn of await page.locator('.opt-letter[data-valor="A"]').all())await btn.click();

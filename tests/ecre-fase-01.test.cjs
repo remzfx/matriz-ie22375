@@ -1048,11 +1048,15 @@ test('9. Entorno de demostración sintético opera aislado, simula fallos sin fa
   assert.equal(aula.ok, true);
   assert.ok(aula.estudiantes.every(e => e.estudianteId.startsWith('EST-DEMO-')));
 
+  const bloqueDemo = sesion.evaluaciones.find(e => e.evaluacionId === 'ECRE-2026-ENT-SEC-2-MAT').bloques[0];
+  const datosBloqueDemo = {bloqueId:bloqueDemo.bloqueId,bloqueVersion:bloqueDemo.version,bloqueRevision:bloqueDemo.revision};
+  assert.equal(bloqueDemo.cantidadPreguntas,21);
   /* Simular error de almacenamiento en demo */
   winLocal.__ECRE_DEMO_CONTROL__.fijarFalloSimulado('STORAGE_ERROR');
   const fallo = await invocarDemo('ecreGuardarRespuestasDigitacion', {
     sesionToken: winLocal.__ECRE_DEMO_TOKEN_ACTIVO__,
     solicitudId: 'SOL-DEMO-0001',
+    ...datosBloqueDemo,
     evaluacionId: 'ECRE-2026-ENT-SEC-2-MAT',
     etapa: 'ENTRADA',
     nivel: 'SECUNDARIA',
@@ -1061,7 +1065,7 @@ test('9. Entorno de demostración sintético opera aislado, simula fallos sin fa
     areaCodigo: 'MAT',
     estudianteId: 'EST-DEMO-S2A-01',
     estacion: 'PC-01',
-    respuestas: new Array(10).fill('A')
+    respuestas: new Array(21).fill('A')
   });
   assert.equal(fallo.ok, false);
   assert.equal(fallo.codigo, 'ERROR_ALMACENAMIENTO');
@@ -1071,6 +1075,7 @@ test('9. Entorno de demostración sintético opera aislado, simula fallos sin fa
   const guardado = await invocarDemo('ecreGuardarRespuestasDigitacion', {
     sesionToken: winLocal.__ECRE_DEMO_TOKEN_ACTIVO__,
     solicitudId: 'SOL-DEMO-0001',
+    ...datosBloqueDemo,
     evaluacionId: 'ECRE-2026-ENT-SEC-2-MAT',
     etapa: 'ENTRADA',
     nivel: 'SECUNDARIA',
@@ -1079,10 +1084,10 @@ test('9. Entorno de demostración sintético opera aislado, simula fallos sin fa
     areaCodigo: 'MAT',
     estudianteId: 'EST-DEMO-S2A-01',
     estacion: 'PC-01',
-    respuestas: ['A', 'B', 'C', 'D', 'BLANCO', 'A', 'B', 'C', 'D', 'BLANCO']
+    respuestas: Array.from({length:21}, (_, i) => i < 2 ? 'BLANCO' : 'ABCD'[i%4])
   });
   assert.equal(guardado.ok, true);
-  assert.equal(guardado.conteoMarcadas, 8);
+  assert.equal(guardado.conteoMarcadas, 19);
   assert.equal(guardado.conteoBlanco, 2);
 });
 for(const clientes of [15,35,50,70])test('Ráfaga simultánea con recuperación y confirmación física: '+clientes,()=>{
@@ -1167,12 +1172,21 @@ test('Multibloque por instrumento: validación, revisión, original y unicidad i
   assert.deepEqual(JSON.parse(rows[i][16]),p.respuestas);assert.equal(JSON.parse(rows[i][24]).revision,p.bloqueRevision);
  }
  assert.equal(ctx.motor.verificarSolicitudDigitacion({...payloads[3],solicitudId:payloads[2].solicitudId}).ok,false);
- sh._matriz[1][5]=24;sh._matriz[1][10]='2';add(com,'Oral',4,'SI,NO');
+ sh._matriz[1][3]='Comprensión';sh._matriz[1][5]=24;sh._matriz[1][10]='2';add(com,'Oral',4,'SI,NO');
+ const recibo=ctx.motor.verificarSolicitudDigitacion(payloads[0]);
+ assert.equal(recibo.registroId,results[0].registroId);
+ assert.equal(recibo.bloqueRevision,payloads[0].bloqueRevision);
+ assert.equal(ctx.motor.verificarSolicitudDigitacion({...payloads[0],bloqueRevision:'incorrecta'}).codigo,'SOLICITUD_CONFLICTO');
  assert.deepEqual(blocks(com).map(b=>b.cantidadPreguntas),[24,7,4]);
  assert.equal(ctx.motor.guardarRespuestasDigitacion(payloads[0]).codigo,'BLOQUE_NO_VIGENTE');
  const nuevo={...prepare(com,blocks(com)[0]),estudianteId:'EST-FICT-S2A-02',solicitudId:'SOL-LECTURA-24'};
  assert.equal(ctx.motor.guardarRespuestasDigitacion(nuevo).ok,true);assert.equal(JSON.parse(rows[0][24]).cantidadPreguntas,18);
  assert.equal(ctx.motor.guardarRespuestasDigitacion({...nuevo,respuestas:Array(24).fill('Z')}).codigo,'ALTERNATIVA_INVALIDA');
+ sh._matriz[1][9]='CERRADO';
+ sh._matriz.find(f=>f[0]==='Oral')[4]=0;
+ assert.deepEqual(blocks(com).map(b=>b.bloqueId),['Oral','Escritura']);
+ assert.equal(ctx.motor.verificarSolicitudDigitacion(payloads[0]).registroId,results[0].registroId);
+ assert.equal(ctx.motor.guardarRespuestasDigitacion(nuevo).codigo,'BLOQUE_NO_VIGENTE');
 });
 test('Migración desde seis hojas: conserva originales, recibos antiguos y clave General',()=>{
  const ctx=crearEntornoAppsScriptSintetico(),{sesionToken,sesionId,adminToken}=sembrarBaseFicticiaCompleta(ctx);
@@ -1187,4 +1201,50 @@ test('Migración desde seis hojas: conserva originales, recibos antiguos y clave
  assert.equal(ctx.motor.verificarSolicitudDigitacion(p).registroId,'REG-OLD');
  assert.equal(ctx.motor.guardarRespuestasDigitacion({...p,solicitudId:'SOL-SEGUNDA'}).codigo,'REGISTRO_DUPLICADO');
  assert.deepEqual(sh._matriz[1],row);
+});
+
+
+test('La preparación inicial es administrativa, idempotente y preserva instrumentos históricos por año',()=>{
+  const ctx=crearEntornoAppsScriptSintetico();
+  const {adminToken,sesionToken}=sembrarBaseFicticiaCompleta(ctx);
+  const sh=ctx.libro.getSheetByName('BLOQUES');
+  const evaluaciones=ctx.libro.getSheetByName('EVALUACIONES');
+  const historica='EV-2026-ENT-S2-MAT';
+  const guardado=ctx.motor.guardarRespuestasDigitacion({
+    sesionToken,solicitudId:'SOL-CON-HISTORIA',evaluacionId:historica,etapa:'ENTRADA',nivel:'SECUNDARIA',
+    grado:'2',seccion:'A',areaCodigo:'MAT',estudianteId:'EST-FICT-S2A-01',respuestas:Array(5).fill('A')
+  });
+  assert.equal(guardado.ok,true);
+  const respuestas=ctx.libro.getSheetByName('RESPUESTAS');
+  const original=structuredClone(respuestas._matriz);
+  const plantilla=Array.from(evaluaciones._matriz[1]);
+  plantilla[0]='EV-2025-OTRA';plantilla[1]='2025';evaluaciones.appendRow(plantilla);
+  const preparar=()=>ctx.motor.prepararBloquesIniciales({adminToken,anioLectivo:'2026'});
+
+  assert.equal(ctx.motor.prepararBloquesIniciales({sesionToken,anioLectivo:'2026'}).codigo,'ADMIN_NO_AUTORIZADO');
+  assert.equal(ctx.motor.prepararBloquesIniciales({adminToken,anioLectivo:'2025'}).codigo,'ANIO_INVALIDO');
+  ctx.fijarBloqueoOcupado(true);
+  assert.equal(preparar().codigo,'SERVIDOR_OCUPADO');
+  ctx.fijarBloqueoOcupado(false);
+  assert.equal(sh.getLastRow(),1);
+  const inicial=preparar();
+  assert.equal(inicial.ok,true,JSON.stringify(inicial));
+  assert.equal(inicial.bloquesAgregados,12);
+  assert.equal(inicial.evaluacionesPreservadas,1);
+  assert.equal(preparar().bloquesAgregados,0);
+
+  const b=(id)=>sh._matriz.slice(1).filter(f=>f[1]===id).map(f=>[f[3],f[5],f[6]]);
+  assert.deepEqual(b('EV-2026-ENT-S2-COM'),[['Lectura',18,'A,B,C,D'],['Escritura',7,'A,B,C,D']]);
+  assert.deepEqual(b('EV-2026-ENT-P2-COM'),[['Lectura',18,'A,B,C'],['Escritura',7,'A,B,C']]);
+  assert.deepEqual(b('EV-2026-SAL-S5-MAT'),[['Cuadernillo 1',21,'A,B,C,D'],['Cuadernillo 2',21,'A,B,C,D']]);
+  for(const area of ['DPCC','CCSS','ING','CYT']) assert.deepEqual(b('EV-2026-ENT-S2-'+area),[['General',30,'A,B,C,D']]);
+  assert.deepEqual(b('EV-2025-OTRA'),[]);
+  assert.deepEqual(b(historica),[]);
+  assert.deepEqual(respuestas._matriz,original);
+
+  const single=ctx.motor.validarSesionDigitacion({sesionToken}).evaluaciones.find(e=>e.areaCodigo==='DPCC').bloques[0];
+  const p={sesionToken,solicitudId:'SOL-GENERAL-30',evaluacionId:'EV-2026-ENT-S2-DPCC',etapa:'ENTRADA',nivel:'SECUNDARIA',
+    grado:'2',seccion:'A',areaCodigo:'DPCC',estudianteId:'EST-FICT-S2A-01',respuestas:Array(30).fill('A')};
+  assert.equal(ctx.motor.guardarRespuestasDigitacion(p).codigo,'BLOQUE_NO_VIGENTE');
+  assert.equal(ctx.motor.guardarRespuestasDigitacion({...p,bloqueId:single.bloqueId,bloqueVersion:single.version,bloqueRevision:single.revision}).ok,true);
 });

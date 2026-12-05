@@ -90,6 +90,16 @@ function ecreConfigPorDefecto_(anio) {
   ];
 }
 
+/* Valores de partida. Las filas de BLOQUES son la configuración vigente. */
+var ECRE_BLOQUES_INICIALES_ = {
+  COM: [['LEC','Lectura',18], ['ESC','Escritura',7]],
+  MAT: [['C1','Cuadernillo 1',21], ['C2','Cuadernillo 2',21]],
+  DPCC: [['GENERAL','General',30]],
+  CCSS: [['GENERAL','General',30]],
+  ING: [['GENERAL','General',30]],
+  CYT: [['GENERAL','General',30]]
+};
+
 function crearMotorEcre_(customEnv) {
   /* Timeout acotado en LockService (4.5 s) para no retener los 30 slots simultáneos de Apps Script */
   var LOCK_WAIT_GUARDADO_MS = customEnv && Number(customEnv.lockWaitMs) > 0 ? Number(customEnv.lockWaitMs) : 4500;
@@ -581,7 +591,7 @@ function crearMotorEcre_(customEnv) {
       var alts=raw.startsWith('[')?JSON.parse(raw):raw.split(',');
       if (!Array.isArray(alts) || alts.some(function(v){return typeof v!=='string' || !v.trim() || v.length>120;})) throw Error('Alternativas inválidas.');
       alts=alts.map(claveNorm_);
-      if (!id || ids.has(id) || (!legacy && id === 'GENERAL') || !Number.isInteger(cant) || cant<1 || cant>200 ||
+      if (!id || ids.has(id) || !Number.isInteger(cant) || cant<1 || cant>200 ||
           !f.VERSION || !f.NOMBRE_BLOQUE || !alts.length || new Set(alts).size!==alts.length || alts.indexOf('BLANCO')!==-1)
         throw Error('Configuración de bloques inválida.');
       ids.add(id);
@@ -835,6 +845,47 @@ function crearMotorEcre_(customEnv) {
     return guardarRespuestasDigitacion_(payload, true);
   }
 
+  function estudianteDeAula_(est, ses, nivel, grado, seccion) {
+    return est && ['ACTIVO','MATRICULADO'].indexOf(claveNorm_(est.ESTADO || 'ACTIVO')) !== -1 &&
+      String(est.ANIO_LECTIVO) === ses.anioLectivo && claveNorm_(est.NIVEL) === nivel &&
+      String(est.GRADO) === grado && seccionNorm_(est.SECCION) === seccion;
+  }
+
+  function verificarRecibo_(hoja, ses, payload, solicitudId, evaluacionId, estudianteId, seccion, respuestas, evaluacion) {
+    var filas = filasCoincidentes_(hoja,hoja.getLastRow(),2,solicitudId);
+    for (var f of filas) {
+      if (claveNorm_(f[21]) !== 'REGISTRADO') continue;
+      if (String(f[17]) !== ses.sesionId || String(f[2]) !== evaluacionId || String(f[7]) !== seccion ||
+          String(f[10]) !== estudianteId || String(f[16]) !== JSON.stringify(respuestas))
+        return {ok:false,codigo:'SOLICITUD_CONFLICTO'};
+
+      var historico = !f[22] && !f[23] && !f[24];
+      var bloque = historico ? null : parseJsonSeguro_(f[24],null);
+      var id = payload.bloqueId || 'GENERAL';
+      var digest = sha256Hex_(JSON.stringify([evaluacionId,seccion,estudianteId,respuestas]));
+      if (historico) {
+        var general = bloquesPara_(evaluacion,[])[0];
+        if (id !== 'GENERAL' || (payload.bloqueId && (payload.bloqueVersion !== general.version || payload.bloqueRevision !== general.revision)))
+          return {ok:false,codigo:'SOLICITUD_CONFLICTO'};
+      } else {
+        if (!bloque || bloque.bloqueId !== id || id !== String(f[22]) || bloque.version !== String(f[23]) ||
+            (payload.bloqueId ? bloque.version !== payload.bloqueVersion || bloque.revision !== payload.bloqueRevision : id !== 'GENERAL'))
+          return {ok:false,codigo:'SOLICITUD_CONFLICTO'};
+        var datos = Object.assign({},bloque);
+        delete datos.revision;
+        if (sha256Hex_(JSON.stringify(datos)) !== bloque.revision) return {ok:false,codigo:'SOLICITUD_CONFLICTO'};
+        digest = sha256Hex_(JSON.stringify([evaluacionId,id,bloque.version,bloque.revision,seccion,estudianteId,respuestas]));
+      }
+      if (digest !== String(f[20])) return {ok:false,codigo:'SOLICITUD_CONFLICTO'};
+      return {ok:true,encontrado:true,idempotentReplay:true,registroId:String(f[0]),solicitudId:solicitudId,
+        evaluacionId:evaluacionId,estudianteId:estudianteId,fechaHoraServidor:String(f[19]),historicoSinConfiguracion:historico,
+        bloqueId:id,bloqueVersion:historico ? payload.bloqueVersion : bloque.version,
+        bloqueRevision:historico ? payload.bloqueRevision : bloque.revision,integridadSha256:digest,
+        cantidadPreguntas:Number(f[12]),conteoMarcadas:Number(f[13]),conteoBlanco:Number(f[14])};
+    }
+    return {ok:true,encontrado:false,codigo:'NO_REGISTRADO_AUN'};
+  }
+
   function guardarRespuestasDigitacion_(payload, soloConsulta) {
     if (!payload || typeof payload !== 'object') {
       return { ok: false, codigo: 'DATOS_INVALIDOS', mensaje: 'Datos de envío no válidos.' };
@@ -916,10 +967,17 @@ function crearMotorEcre_(customEnv) {
     var hojaRespuestas=libro.getSheetByName('RESPUESTAS');
     if (!hojaBloques || !hojaRespuestas || JSON.stringify(hojaRespuestas.getRange(1,1,1,25).getValues()[0]) !== JSON.stringify(ECRE_ESQUEMA_.HOJAS.RESPUESTAS))
       return {ok:false,codigo:'ESQUEMA_PENDIENTE',mensaje:'Verifique los encabezados del esquema multibloque.'};
-    var bloques=bloquesPara_(evalFila,leerTabla_(hojaBloques).rows);
+    if (soloConsulta) {
+      var alumno = buscarEntidad_(libro,'PADRON','ESTUDIANTE_ID',estudianteId);
+      if (!estudianteDeAula_(alumno,ses,nivel,grado,seccion)) return {ok:false,codigo:'ESTUDIANTE_INVALIDO'};
+      return verificarRecibo_(hojaRespuestas,ses,payload,solicitudId,evaluacionId,estudianteId,seccion,respuestas,evalFila);
+    }
+    var filasBloques = leerTabla_(hojaBloques).rows;
+    var bloques = bloquesPara_(evalFila, filasBloques);
     var bloque=bloques.find(function(b){return b.bloqueId===(payload.bloqueId || 'GENERAL');});
-    var antiguo=!payload.bloqueId && !payload.bloqueVersion && !payload.bloqueRevision;
-    if (!bloque || (!(antiguo && bloque.bloqueId==='GENERAL') && (payload.bloqueVersion!==bloque.version || payload.bloqueRevision!==bloque.revision)))
+    var antiguo = !payload.bloqueId && !payload.bloqueVersion && !payload.bloqueRevision;
+    var aceptaLegacy = antiguo && !filasBloques.some(function (f) { return String(f.EVALUACION_ID) === evaluacionId; });
+    if (!bloque || (!(aceptaLegacy && bloque.bloqueId==='GENERAL') && (payload.bloqueVersion!==bloque.version || payload.bloqueRevision!==bloque.revision)))
       return {ok:false,codigo:'BLOQUE_NO_VIGENTE',mensaje:'Revise el bloque y la versión del instrumento.'};
     var totalEsperado = bloque.cantidadPreguntas;
     if (respuestas.length !== totalEsperado) {
@@ -953,9 +1011,7 @@ function crearMotorEcre_(customEnv) {
     }
 
     var est = buscarEntidad_(libro, 'PADRON', 'ESTUDIANTE_ID', estudianteId);
-    var estObj = est && ['ACTIVO','MATRICULADO'].indexOf(claveNorm_(est.ESTADO || 'ACTIVO')) !== -1 &&
-      String(est.ANIO_LECTIVO) === ses.anioLectivo && claveNorm_(est.NIVEL) === nivel &&
-      String(est.GRADO) === grado && seccionNorm_(est.SECCION) === seccion &&
+    var estObj = estudianteDeAula_(est,ses,nivel,grado,seccion) &&
       {nombreCompleto:[est.APELLIDOS,est.NOMBRES].filter(Boolean).join(', ')};
     if (!estObj) {
       auditar_(null, {
@@ -1009,21 +1065,6 @@ function crearMotorEcre_(customEnv) {
       return { ok: false, codigo: 'SOLICITUD_CONFLICTO', mensaje: 'El identificador de solicitud ya fue empleado con datos distintos.' };
     }
 
-    if (soloConsulta) {
-      var hoja = abrirLibro_().getSheetByName('RESPUESTAS');
-      var filas = filasCoincidentes_(hoja, hoja.getLastRow(), 2, solicitudId);
-      for (var i = 0; i < filas.length; i++) {
-        var f = filas[i];
-        if (claveNorm_(f[21]) !== 'REGISTRADO') continue;
-        if (!coincideFila(f))
-          return {ok:false, codigo:'SOLICITUD_CONFLICTO'};
-        return {ok:true, encontrado:true, bloqueId:bloque.bloqueId,bloqueVersion:bloque.version,bloqueRevision:bloque.revision,idempotentReplay:true, registroId:String(f[0]), solicitudId:solicitudId,
-          evaluacionId:evaluacionId, estudianteId:estudianteId, fechaHoraServidor:String(f[19]),
-          historicoSinConfiguracion:!f[22], integridadSha256:String(f[20]), cantidadPreguntas:Number(f[12]), conteoMarcadas:Number(f[13]), conteoBlanco:Number(f[14])};
-      }
-      return {ok:true, encontrado:false, codigo:'NO_REGISTRADO_AUN'};
-    }
-
     var previoDupCache = cacheGetJson_(claveDupCache);
     if (previoDupCache && previoDupCache.solicitudId && previoDupCache.solicitudId !== solicitudId) {
       auditar_(null, {
@@ -1075,7 +1116,9 @@ function crearMotorEcre_(customEnv) {
           String(evalVigente.NIVEL)!==String(evalFila.NIVEL) || String(evalVigente.ETAPA)!==String(evalFila.ETAPA) ||
           !permiteEnLista_(listaAlcance_(evalVigente.SECCIONES_HABILITADAS),seccion))
         return {ok:false,codigo:'EVALUACION_NO_HABILITADA'};
-      if (!bloquesPara_(evalVigente,leerTabla_(hojaBloques).rows).some(function(b){return b.revision===bloque.revision;}))
+      var bloquesVigentes = leerTabla_(hojaBloques).rows;
+      if ((aceptaLegacy && bloquesVigentes.some(function (f) { return String(f.EVALUACION_ID) === evaluacionId; })) ||
+          !bloquesPara_(evalVigente,bloquesVigentes).some(function(b){return b.revision===bloque.revision;}))
         return {ok:false,codigo:'BLOQUE_NO_VIGENTE',mensaje:'La configuración del bloque cambió durante el envío.'};
       var shResp = ssRef.getSheetByName('RESPUESTAS');
       if (!shResp || shResp.getLastRow() < 1) {
@@ -1417,6 +1460,61 @@ function crearMotorEcre_(customEnv) {
     }
   }
 
+  function prepararBloquesIniciales_(payload) {
+    exigirAdmin_(payload);
+    var lock = env_().LockService.getScriptLock();
+    if (!lock.tryLock(LOCK_WAIT_ADMIN_MS)) return {ok:false, retryable:true, codigo:'SERVIDOR_OCUPADO'};
+    try {
+      var ss = abrirLibro_();
+      exigirEsquemaListo_(ss);
+      var hoja = ss.getSheetByName('BLOQUES');
+      var tabla = leerTabla_(hoja);
+      var respuestas = ss.getSheetByName('RESPUESTAS');
+      var cabecera = ECRE_ESQUEMA_.HOJAS.RESPUESTAS;
+      if (JSON.stringify(tabla.headers) !== JSON.stringify(ECRE_ESQUEMA_.HOJAS.BLOQUES) ||
+          JSON.stringify(respuestas.getRange(1,1,1,cabecera.length).getValues()[0]) !== JSON.stringify(cabecera))
+        return {ok:false, codigo:'ESQUEMA_PENDIENTE', mensaje:'Verifique los encabezados de BLOQUES y RESPUESTAS.'};
+
+      var cfg = leerMapaConfig_(ss);
+      var anio = String(payload.anioLectivo || '');
+      if (!/^\d{4}$/.test(anio) || anio !== String(cfg.ANIO_LECTIVO))
+        return {ok:false, codigo:'ANIO_INVALIDO', mensaje:'Aplique primero el año académico.'};
+      var protegidas = new Set(tabla.rows.map(function (b) { return String(b.EVALUACION_ID).trim(); }));
+      var total = respuestas.getLastRow()-1;
+      if (total > 0) respuestas.getRange(2,3,total,1).getValues().forEach(function (fila) {
+        protegidas.add(String(fila[0]).trim());
+      });
+
+      var filas = [], ids = new Set(), preservadas = 0, preparadas = 0;
+      var fecha = isoServidor_();
+      for (var ev of leerTabla_(ss.getSheetByName('EVALUACIONES')).rows) {
+        var id = String(ev.EVALUACION_ID || '').trim();
+        if (!id || ids.has(id))
+          return {ok:false, codigo:'EVALUACION_INVALIDA', mensaje:'Revise los identificadores únicos de EVALUACIONES.'};
+        ids.add(id);
+        var area = claveNorm_(ev.AREA_CODIGO);
+        if (String(ev.ANIO_LECTIVO) !== anio || !Object.prototype.hasOwnProperty.call(ECRE_BLOQUES_INICIALES_,area)) continue;
+        if (protegidas.has(id)) { preservadas++; continue; }
+        var nuevas = ECRE_BLOQUES_INICIALES_[area].map(function (b,i) {
+          return [b[0],id,b[0],b[1],i+1,b[2],ev.ALTERNATIVAS || cfg.ALTERNATIVAS_DEFECTO,ev.PERMITE_BLANCO || 'SI',
+            'SI','HABILITADO','1',fecha];
+        });
+        bloquesPara_(ev,nuevas.map(function (fila) {
+          return Object.fromEntries(tabla.headers.map(function (campo,i) { return [campo,fila[i]]; }));
+        }));
+        filas.push.apply(filas,nuevas);
+        preparadas++;
+      }
+      if (filas.length) {
+        hoja.getRange(hoja.getLastRow()+1,1,filas.length,tabla.headers.length).setValues(filas);
+        env_().SpreadsheetApp.flush();
+      }
+      return {ok:true, evaluacionesPreparadas:preparadas, evaluacionesPreservadas:preservadas, bloquesAgregados:filas.length};
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
   function guardarConfiguracionAnio_(payload) {
     var admin = exigirAdmin_(payload);
     var anio = textoLimpio_(payload && payload.anioLectivo, 10);
@@ -1629,6 +1727,7 @@ function crearMotorEcre_(customEnv) {
     autenticarAdmin: function (p) { return ejecutarSeguro_(function () { return autenticarAdmin_(p); }); },
     obtenerEstadoMenu: function (p) { return ejecutarSeguro_(function () { return obtenerEstadoMenu_(p); }); },
     inicializarBase: function (p) { return ejecutarSeguro_(function () { return inicializarBaseAdmin_(p); }); },
+    prepararBloquesIniciales: function (p) { return ejecutarSeguro_(function () { return prepararBloquesIniciales_(p); }); },
     guardarConfiguracionAnio: function (p) { return ejecutarSeguro_(function () { return guardarConfiguracionAnio_(p); }); },
     crearSesionDigitacion: function (p) { return ejecutarSeguro_(function () { return crearSesionDigitacion_(p); }); },
     cerrarSesionDigitacion: function (p) { return ejecutarSeguro_(function () { return cerrarSesionDigitacion_(p); }); },
@@ -1652,6 +1751,7 @@ function doGet(e) { return motorEcre_().doGet(e); }
 function ecreAutenticarAdmin(payload) { return motorEcre_().autenticarAdmin(payload); }
 function ecreObtenerEstadoMenu(payload) { return motorEcre_().obtenerEstadoMenu(payload); }
 function ecreInicializarBase(payload) { return motorEcre_().inicializarBase(payload); }
+function ecrePrepararBloquesIniciales(payload) { return motorEcre_().prepararBloquesIniciales(payload); }
 function ecreGuardarConfiguracionAnio(payload) { return motorEcre_().guardarConfiguracionAnio(payload); }
 function ecreCrearSesionDigitacion(payload) { return motorEcre_().crearSesionDigitacion(payload); }
 function ecreCerrarSesionDigitacion(payload) { return motorEcre_().cerrarSesionDigitacion(payload); }
