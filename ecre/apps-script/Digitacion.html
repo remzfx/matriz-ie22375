@@ -639,6 +639,7 @@
       var STORAGE_SESION = 'ecre_digitacion_sesion_v1';
       var STORAGE_ESTACION = 'ecre_digitacion_estacion_v1';
       /* Respaldo temporal en sessionStorage: sin nombres, sin DNI, sin token plano y autolimpiado al confirmar */
+      var etapaSolicitada = '';
       var STORAGE_BORRADOR_TEMP = 'ecre_digitacion_borrador_temp_v1';
 
       var POLITICA_REINTENTOS_DEFECTO = {
@@ -763,21 +764,29 @@
             estudianteId: qs('selEstudiante').value || estado.estudianteId || '',
             respuestas: estado.respuestas.slice(),
             envioIncierto: Boolean(estado.envioIncierto),
+            actualizadoMs: Date.now(),
             expiraMs: Math.min(Date.now() + 2 * 3600 * 1000, expSesionMs || (Date.now() + 2 * 3600 * 1000))
           };
-          sessionStorage.setItem(STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion, JSON.stringify(registroTemp));
+          sessionStorage.setItem(claveBorradorEtapa(estado.etapa), JSON.stringify(registroTemp));
           var pillDraft = qs('pillBorradorLocal');
           if (pillDraft) pillDraft.classList.remove('hidden');
         } catch (_) { mostrarAlerta('El navegador no pudo conservar el borrador. Mantenga abierta esta pestaña.', 'warn'); }
+      }
+
+      function claveBorradorEtapa(etapa) {
+        return STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion + ':' + etapa;
       }
 
       function limpiarBorradorTemporal() {
         estado.envioIncierto = false;
         try {
           if (estado.huellaSesion) {
-            sessionStorage.removeItem(STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion);
-            var legado = sessionStorage.getItem(STORAGE_BORRADOR_TEMP);
-            if (legado && JSON.parse(legado).huellaSesion === estado.huellaSesion) sessionStorage.removeItem(STORAGE_BORRADOR_TEMP);
+            sessionStorage.removeItem(claveBorradorEtapa(estado.etapa));
+            [STORAGE_BORRADOR_TEMP, STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion].forEach(function(clave) {
+              var anterior = JSON.parse(sessionStorage.getItem(clave) || 'null');
+              if (anterior && anterior.huellaSesion === estado.huellaSesion && anterior.etapa === estado.etapa)
+                sessionStorage.removeItem(clave);
+            });
           }
         } catch (_) {}
         var pillDraft = qs('pillBorradorLocal');
@@ -786,34 +795,29 @@
         if (barraRec) barraRec.classList.add('hidden');
       }
 
-      function leerBorradorTemporalValido() {
+      function leerBorradorTemporalValido(etapa) {
         if (!estado.huellaSesion) return null;
-        try {
-          var clave = STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion;
-          for (var i=sessionStorage.length-1;i>=0;i--) {
-            var k = sessionStorage.key(i);
-            if (!k || k.indexOf(STORAGE_BORRADOR_TEMP + ':')!==0) continue;
-            try {
-              var guardado = JSON.parse(sessionStorage.getItem(k));
-              if (guardado && Date.now() >= Number(guardado.expiraMs)) sessionStorage.removeItem(k);
-            } catch (_) {}
-          }
-          var raw = sessionStorage.getItem(clave) || sessionStorage.getItem(STORAGE_BORRADOR_TEMP);
-          if (!raw) return null;
-          var parsed = JSON.parse(raw);
-          if (!parsed || parsed.huellaSesion !== estado.huellaSesion) return null;
-          if (Date.now() >= Number(parsed.expiraMs || 0)) {
-            sessionStorage.removeItem(clave);
-            if (sessionStorage.getItem(STORAGE_BORRADOR_TEMP)===raw) sessionStorage.removeItem(STORAGE_BORRADOR_TEMP);
-            return null;
-          }
-          return parsed;
-        } catch (_) { return null; }
+        var candidatos = [STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion, STORAGE_BORRADOR_TEMP];
+        if (etapa) candidatos.unshift(claveBorradorEtapa(etapa));
+        for (var i=sessionStorage.length-1;i>=0;i--) {
+          var clave = sessionStorage.key(i);
+          if (clave && clave.indexOf(STORAGE_BORRADOR_TEMP + ':')===0 && candidatos.indexOf(clave)<0) candidatos.push(clave);
+        }
+        var mejor = null;
+        candidatos.forEach(function(clave) {
+          try {
+            var borrador = JSON.parse(sessionStorage.getItem(clave) || 'null');
+            if (!borrador) return;
+            if (Date.now() >= Number(borrador.expiraMs || 0)) { sessionStorage.removeItem(clave); return; }
+            if (borrador.huellaSesion !== estado.huellaSesion || (etapa && borrador.etapa !== etapa)) return;
+            if (!mejor || Number(borrador.actualizadoMs || 0) > Number(mejor.actualizadoMs || 0)) mejor = borrador;
+          } catch (_) {}
+        });
+        return mejor;
       }
 
-      function leerHashParametros() {
-        var raw = String(window.location.hash || '').replace(/^#/, '');
-        var p = new URLSearchParams(raw);
+      function leerHashParametros(hash) {
+        var p = new URLSearchParams(String(hash || '').replace(/^#/, ''));
         return {
           sesion: (p.get('sesion') || '').trim(),
           etapa: (p.get('etapa') || '').trim().toUpperCase()
@@ -1091,11 +1095,13 @@
           sel.value = '';
           estado.estudianteId = '';
         }
+        actualizarBloqueoDigitacion();
       }
 
       async function cargarEstudiantesAula() {
         var sel = qs('selEstudiante');
         estado.estudianteId = '';
+        actualizarBloqueoDigitacion();
 
         if (!estado.nivel || !estado.grado || !estado.seccion) {
           sel.textContent = '';
@@ -1165,7 +1171,7 @@
             fila.className = 'q-row' + (estado.preguntaActiva === numPregunta ? ' active' : '');
             fila.setAttribute('data-pregunta', String(numPregunta));
             fila.addEventListener('click', function (e) {
-              if (e.target === fila || e.target.classList.contains('q-num') || e.target.classList.contains('q-state')) {
+              if (estado.estudianteId && (e.target === fila || e.target.classList.contains('q-num') || e.target.classList.contains('q-state'))) {
                 activarPregunta(numPregunta, false);
               }
             });
@@ -1234,6 +1240,13 @@
             actualizarFilaDOM(numPregunta);
           })(i);
         }
+        actualizarBloqueoDigitacion();
+      }
+
+      function actualizarBloqueoDigitacion() {
+        qs('contenedorPreguntas').querySelectorAll('button').forEach(function(btn) {
+          btn.disabled = !estado.estudianteId;
+        });
       }
 
       function actualizarFilaDOM(numPregunta) {
@@ -1283,7 +1296,7 @@
 
       /* Digitación 100 % local en navegador: cero llamadas al servidor por alternativa marcada */
       function marcarRespuesta(numPregunta, valor, avanzarAutomatico) {
-        if (!estado.evaluacion || estado.guardando) return;
+        if (!estado.evaluacion || !estado.estudianteId || estado.guardando) return;
         if (estado.envioIncierto) {
           mostrarAlerta('Existe un envío pendiente de verificación por corte de red. Use «Verificar y recuperar envío» antes de modificar las respuestas.', 'warn');
           return;
@@ -1587,8 +1600,8 @@
         await ejecutarTransmisionSegura(false);
       }
 
-      async function restaurarBorradorSiCorresponde() {
-        var borrador = leerBorradorTemporalValido();
+      async function restaurarBorradorSiCorresponde(etapa) {
+        var borrador = leerBorradorTemporalValido(etapa);
         if (!borrador) return;
 
         await sincronizarSelectoresCascada(borrador.etapa, true, {
@@ -1601,7 +1614,7 @@
         });
 
         var mismoContexto = ['etapa','nivel','grado','seccion','areaCodigo'].every(function(k){ return estado[k] === borrador[k]; });
-        var alumnoVigente = !borrador.estudianteId || estado.estudiantes.some(function(e){return e.estudianteId === borrador.estudianteId;});
+        var alumnoVigente = estado.estudiantes.some(function(e){return e.estudianteId === borrador.estudianteId;});
         if (!mismoContexto || !alumnoVigente || !estado.evaluacion || estado.evaluacion.evaluacionId !== borrador.evaluacionId || estado.evaluacion.bloqueId !== (borrador.bloqueId || 'GENERAL') || (borrador.bloqueId && estado.evaluacion.revision !== borrador.bloqueRevision) ||
             !Array.isArray(borrador.respuestas) || borrador.respuestas.length !== estado.evaluacion.cantidadPreguntas) {
           qs('vistaFormulario').classList.add('hidden');
@@ -1642,6 +1655,15 @@
             return;
           }
 
+          if (etapaPreferida && (!(res.etapas || []).some(function(e){return e.codigo === etapaPreferida;}) ||
+              !(res.evaluaciones || []).some(function(e){return e.etapa === etapaPreferida;}))) {
+            qs('vistaFormulario').classList.add('hidden');
+            qs('vistaIngresoSesion').classList.remove('hidden');
+            mostrarAlerta('No hay una evaluación habilitada para ' + etapaPreferida +
+              ' en esta sesión. Use un código autorizado para la etapa solicitada.', 'warn');
+            return;
+          }
+
           estado.sesionToken = token;
           estado.huellaSesion = res.sesion.sesionId;
           estado.catalogo = res;
@@ -1667,7 +1689,7 @@
           qs('vistaFormulario').classList.remove('hidden');
 
           await sincronizarSelectoresCascada(etapaPreferida || '', false, null);
-          await restaurarBorradorSiCorresponde();
+          await restaurarBorradorSiCorresponde(etapaPreferida);
         } catch (err) {
           mostrarAlerta(err.message || 'Error al validar sesión en el servidor.', 'err');
         } finally {
@@ -1682,8 +1704,7 @@
         ev.preventDefault();
         var codigo = String(qs('inputCodigoSesion').value || '').trim();
         var est = qs('inputEstacionInicial').value;
-        var hashInfo = leerHashParametros();
-        iniciarSesionConToken(codigo, est, hashInfo.etapa);
+        iniciarSesionConToken(codigo, est, etapaSolicitada);
       });
 
       qs('btnUsarSesionDemo').addEventListener('click', function () {
@@ -1767,10 +1788,12 @@
           protegerCambioContexto('cambiar de estudiante',function(){
             aplicarEvaluacionActiva(estado.instrumento,estado.evaluacion.bloqueId);
             estado.estudianteId=nuevo;qs('selEstudiante').value=nuevo;
+            actualizarBloqueoDigitacion();
           },function(){qs('selEstudiante').value=anterior;});
           return;
         }
         estado.estudianteId = nuevo;
+        actualizarBloqueoDigitacion();
         mostrarExito('');
         mostrarAlerta('');
         guardarBorradorTemporal();
@@ -1873,7 +1896,7 @@
 
         var tag = ev.target && ev.target.tagName ? ev.target.tagName.toUpperCase() : '';
         if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
-        if (!estado.evaluacion) return;
+        if (!estado.evaluacion || !estado.estudianteId) return;
 
         var keyUpper = String(ev.key || '').toUpperCase();
         if (estado.evaluacion.alternativas.indexOf(keyUpper) !== -1) {
@@ -1937,11 +1960,20 @@
           mostrarAlerta(err.message, 'err');
           return;
         }
-        var hashInfo = leerHashParametros();
-        var tokenInicial = hashInfo.sesion || sessionStorage.getItem(STORAGE_SESION) || '';
-        if (tokenInicial) {
-          qs('inputCodigoSesion').value = tokenInicial;
-          iniciarSesionConToken(tokenInicial, qs('inputEstacionInicial').value, hashInfo.etapa);
+        function abrirDesdeHash(hash) {
+          var destino = leerHashParametros(hash);
+          etapaSolicitada = destino.etapa;
+          if (etapaSolicitada) qs('tituloIngresoSesion').textContent = 'Validar sesión para ' + etapaSolicitada;
+          var tokenInicial = destino.sesion || sessionStorage.getItem(STORAGE_SESION) || '';
+          if (tokenInicial) {
+            qs('inputCodigoSesion').value = tokenInicial;
+            iniciarSesionConToken(tokenInicial, qs('inputEstacionInicial').value, etapaSolicitada);
+          }
+        }
+        if (window.google.script.url && typeof window.google.script.url.getLocation === 'function') {
+          window.google.script.url.getLocation(function(ubicacion){abrirDesdeHash(ubicacion.hash);});
+        } else {
+          abrirDesdeHash(window.location.hash);
         }
       });
     })();

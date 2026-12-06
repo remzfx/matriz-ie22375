@@ -50,6 +50,11 @@ function crearVistaPrevia() {
   const ctx = crearEntornoAppsScriptSintetico({ ahoraInicialMs: Date.now() });
   const { adminToken } = sembrarBaseFicticiaCompleta(ctx, CLAVE_DEMO);
   ctx.motor.guardarConfiguracionAnio({ adminToken, anioLectivo: '2026' });
+  const hoja = ctx.libro.getSheetByName('EVALUACIONES');
+  const proceso = hoja._matriz.findIndex(fila => fila[0] === 'EV-2026-PRO-S2-MAT');
+  hoja.getRange(proceso + 1, 12).setValue('HABILITADA');
+  hoja.appendRow(['EV-2026-SAL-S2-COM','2026','SALIDA','SECUNDARIA','2','A,B','COM','Comunicación',
+    18,'A,B,C,D','SI','HABILITADA','Muestra ficticia de Salida','']);
   ctx.motor.prepararBloquesIniciales({ adminToken, anioLectivo: '2026' });
   const bridge = "<script>(" + conectarDemo.toString() + ")();</script>";
   const servidor = http.createServer(async (req, res) => {

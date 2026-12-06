@@ -16,7 +16,7 @@ const { crearEntornoAppsScriptSintetico, sembrarBaseFicticiaCompleta } = require
 /* =========================================================================
  * DOM sintético ligero para ejecutar Digitacion.html y Menu.html en node:vm
  * ========================================================================= */
-function montarDomHtml(rutaRelativa, { motor, search = '', hash = '#sesion=TOKEN' }) {
+function montarDomHtml(rutaRelativa, { motor, search = '', hash = '#sesion=TOKEN', hashPublico, memSession = new Map() }) {
   const html = fs.readFileSync(path.join(ROOT, rutaRelativa), 'utf8');
   const elementosPorId = new Map();
   const todosElementos = [];
@@ -189,9 +189,10 @@ function montarDomHtml(rutaRelativa, { motor, search = '', hash = '#sesion=TOKEN
     }
   }
 
-  const memSession = new Map();
   const memLocal = new Map();
   const crearStorage = (mapa) => ({
+    get length() { return mapa.size; },
+    key: (i) => Array.from(mapa.keys())[i] ?? null,
     getItem: (k) => (mapa.has(k) ? mapa.get(k) : null),
     setItem: (k, v) => { mapa.set(k, String(v)); },
     removeItem: (k) => { mapa.delete(k); }
@@ -260,7 +261,9 @@ function montarDomHtml(rutaRelativa, { motor, search = '', hash = '#sesion=TOKEN
     open: (url) => { abiertas.push(url); },
     setTimeout,
     clearTimeout,
-    google: { script: { run: crearRunnerGoogle(null, null) } }
+    google: { script: { run: crearRunnerGoogle(null, null),
+      url: hashPublico === undefined ? undefined : {getLocation: fn => queueMicrotask(() => fn({hash: hashPublico}))}
+    } }
   };
   ventana.window = ventana;
 
@@ -1169,4 +1172,105 @@ test('Versiones y sesiones conservan los originales y bloquean formularios obsol
   assert.equal(ctx.motor.guardarRespuestasDigitacion(p).codigo,'INSTRUMENTO_NO_VIGENTE');
   assert.equal(catalogo(token3).some(e=>e.evaluacionId===v2.id),false);
   assert.deepEqual(hoja._matriz[1],historico);
+});
+
+test('Navegación ECRE: el menú solo adjunta un código que autoriza la etapa elegida', async () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const {adminToken} = sembrarBaseFicticiaCompleta(ctx);
+  const ui = montarDomHtml('ecre/apps-script/Menu.html', {
+    motor: ctx.motor, memSession: new Map([['ecre_admin_token_v1', adminToken]])
+  });
+  await ui.estabilizar();
+  const doc = ui.documento;
+  if (doc.getElementById('contenidoMenuPrincipal').classList.contains('hidden')) {
+    doc.getElementById('inputClaveAdmin').value = 'CLAVE-SINTETICA-TEST';
+    doc.getElementById('formAccesoAdmin').dispatchEvent({type:'submit'});
+    await ui.estabilizar();
+  }
+  doc.getElementById('sesEtapa').value = 'ENTRADA';
+  doc.getElementById('formNuevaSesion').dispatchEvent({type:'submit'});
+  await ui.estabilizar();
+
+  for (const etapa of ['ENTRADA','PROCESO','SALIDA']) {
+    doc.querySelectorAll('.btn-abrir-digitacion').find(b => b.getAttribute('data-etapa')===etapa).click();
+    const url = new URL(ui.abiertas.at(-1),'https://script.google.com');
+    const hash = new URLSearchParams(url.hash.slice(1));
+    assert.equal(url.searchParams.get('vista'),'digitacion');
+    assert.equal(hash.get('etapa'),etapa);
+    assert.equal(hash.has('sesion'),etapa==='ENTRADA');
+  }
+});
+
+test('Navegación ECRE: respeta la etapa pública y bloquea sesiones o evaluaciones incompatibles', async () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const {adminToken,sesionToken} = sembrarBaseFicticiaCompleta(ctx);
+  const abrir = async (etapa, token, almacen, hashPublico) => {
+    const hash = hashPublico === undefined ? '#etapa='+etapa+(token?'&sesion='+token:'') : '';
+    const ui = montarDomHtml('ecre/apps-script/Digitacion.html',{motor:ctx.motor,hash,hashPublico,memSession:almacen});
+    await ui.estabilizar();
+    return ui.documento;
+  };
+  let d = await abrir('PROCESO',sesionToken);
+  assert.equal(d.getElementById('vistaFormulario').classList.contains('hidden'),true);
+  assert.match(d.getElementById('zonaMensajes').textContent,/No hay una evaluación habilitada para PROCESO/);
+
+  const soloEntrada = ctx.motor.crearSesionDigitacion({adminToken,etapasPermitidas:'ENTRADA',anioLectivo:'2026'});
+  const almacen = new Map([['ecre_digitacion_sesion_v1',soloEntrada.sesionToken]]);
+  d = await abrir('SALIDA',null,almacen);
+  assert.equal(d.getElementById('vistaFormulario').classList.contains('hidden'),true);
+  assert.match(d.getElementById('zonaMensajes').textContent,/No hay una evaluación habilitada para SALIDA/);
+
+  const hoja = ctx.libro.getSheetByName('EVALUACIONES');
+  hoja.getRange(hoja._matriz.findIndex(f=>f[0]==='EV-2026-PRO-S2-MAT')+1,12).setValue('HABILITADA');
+  for (const etapa of ['ENTRADA','PROCESO','SALIDA']) {
+    d = await abrir(etapa,null,new Map(),'etapa='+etapa+'&sesion='+sesionToken);
+    assert.equal(d.getElementById('vistaFormulario').classList.contains('hidden'),false);
+    assert.equal(d.getElementById('selEtapa').value,etapa);
+  }
+});
+
+test('Navegación ECRE: el borrador se aísla por etapa y solo se digita con estudiante', async () => {
+  const ctx = crearEntornoAppsScriptSintetico({ahoraInicialMs:Date.now()});
+  const {sesionId,sesionToken} = sembrarBaseFicticiaCompleta(ctx);
+  const memoria = new Map();
+  const abrir = async etapa => {
+    const ui=montarDomHtml('ecre/apps-script/Digitacion.html',{
+      motor:ctx.motor,hash:'#sesion='+sesionToken+'&etapa='+etapa,memSession:memoria
+    });
+    await ui.estabilizar();
+    return ui.documento;
+  };
+  const claveBase='ecre_digitacion_borrador_temp_v1:'+sesionId;
+  const el=(doc,id)=>doc.getElementById(id);
+  let doc=await abrir('ENTRADA');
+  const boton=el(doc,'contenedorPreguntas').children[0].querySelector('.opt-letter');
+  assert.equal(boton.disabled,true);
+  doc.dispatchKeydown('a');
+  boton.dispatchEvent({type:'click'});
+  assert.equal(el(doc,'pillMarcadas').textContent,'Alternativas: 0');
+  assert.equal(memoria.has(claveBase+':ENTRADA'),false);
+  const alumno=el(doc,'selEstudiante');
+  alumno.value=alumno.options[1].value;
+  alumno.dispatchEvent({type:'change'});
+  assert.equal(boton.disabled,false);
+  doc.dispatchKeydown('a');
+  assert.equal(el(doc,'pillMarcadas').textContent,'Alternativas: 1');
+  const anterior=memoria.get(claveBase+':ENTRADA');
+  assert.ok(anterior);
+  // Simula almacenamiento de la versión anterior y comprueba que sobreviva al abrir otra etapa.
+  memoria.set(claveBase,anterior);
+  memoria.delete(claveBase+':ENTRADA');
+  doc=await abrir('SALIDA');
+  assert.equal(el(doc,'selEtapa').value,'SALIDA');
+  assert.equal(el(doc,'pillMarcadas').textContent,'Alternativas: 0');
+  const otro=el(doc,'selEstudiante');
+  otro.value=otro.options[1].value;
+  otro.dispatchEvent({type:'change'});
+  el(doc,'contenedorPreguntas').children[0].querySelector('.opt-letter').click();
+  assert.ok(memoria.has(claveBase+':SALIDA'));
+  assert.equal(memoria.get(claveBase),anterior);
+  doc=await abrir('ENTRADA');
+  assert.equal(el(doc,'selEtapa').value,'ENTRADA');
+  assert.equal(el(doc,'pillMarcadas').textContent,'Alternativas: 1');
+  assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),1);
 });

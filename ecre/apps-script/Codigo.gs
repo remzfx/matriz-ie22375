@@ -1336,12 +1336,14 @@ function crearMotorEcre_(customEnv) {
   function obtenerEstadoMenu_(payload) {
     var admin = exigirAdmin_(payload);
     var ss = abrirLibro_();
+    var urlWebApp = !customEnv && typeof ScriptApp !== 'undefined' ? ScriptApp.getService().getUrl() : '';
     var requerido = Object.keys(ECRE_ESQUEMA_.HOJAS);
     var faltan = requeridasFaltantes_(ss, requerido);
     if (faltan.length > 0) {
       return {
         ok: true,
         inicializada: false,
+        urlWebApp: urlWebApp,
         hojasFaltantes: faltan,
         institucion: {
           nombre: 'I.E. N.° 22375 — Santa Rosa',
@@ -1438,6 +1440,7 @@ function crearMotorEcre_(customEnv) {
     return {
       ok: true,
       inicializada: true,
+      urlWebApp: urlWebApp,
       esquemaVersion: String(cfg.ESQUEMA_VERSION || ECRE_ESQUEMA_.VERSION),
       institucion: {
         nombre: String(cfg.INSTITUCION_NOMBRE || 'I.E. N.° 22375 — Santa Rosa'),

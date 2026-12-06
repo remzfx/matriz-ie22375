@@ -750,6 +750,7 @@
       var adminToken = sessionStorage.getItem(STORAGE_ADMIN_KEY) || '';
       var ultimoEstado = null;
       var ultimoTokenDigitacion = '';
+      var alcanceUltimoToken = [];
 
       function qs(id) { return document.getElementById(id); }
 
@@ -805,7 +806,7 @@
       function urlDigitacion(etapaOpcional, tokenOpcional) {
         var params = new URLSearchParams(window.location.search || '');
         var esDemo = params.get('demo') === '1';
-        var base = esDemo ? ('Digitacion.html?demo=1') : (window.location.pathname + '?vista=digitacion');
+        var base = esDemo ? ('Digitacion.html?demo=1') : (((ultimoEstado && ultimoEstado.urlWebApp) || window.location.pathname) + '?vista=digitacion');
         var hashParts = [];
         if (tokenOpcional) hashParts.push('sesion=' + encodeURIComponent(tokenOpcional));
         if (etapaOpcional && etapaOpcional !== '*') hashParts.push('etapa=' + encodeURIComponent(etapaOpcional));
@@ -1269,6 +1270,7 @@
             return;
           }
           ultimoTokenDigitacion = res.sesionToken;
+          alcanceUltimoToken = String(res.etapasPermitidas || payload.etapasPermitidas).split(',').map(function(e){return e.trim();});
           qs('textoNuevoToken').textContent = res.sesionToken;
           qs('linkAbrirConToken').href = urlDigitacion(payload.etapasPermitidas, res.sesionToken);
           qs('cajaNuevoToken').classList.add('visible');
@@ -1299,7 +1301,8 @@
       document.querySelectorAll('.btn-abrir-digitacion').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var etapa = btn.getAttribute('data-etapa');
-          var destino = urlDigitacion(etapa, ultimoTokenDigitacion);
+          var reutilizable = alcanceUltimoToken.indexOf('*') >= 0 || alcanceUltimoToken.indexOf(etapa) >= 0;
+          var destino = urlDigitacion(etapa, reutilizable ? ultimoTokenDigitacion : '');
           window.open(destino, '_blank', 'noopener');
         });
       });
