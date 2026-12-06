@@ -132,3 +132,11 @@ Si existen respuestas, el editor exige **Crear nueva versión**. La versión ant
 **Demostración local completa:** desde la raíz, ejecute `node ecre/demo/serve-motor.cjs 8136` y abra `http://127.0.0.1:8136/Menu.html`. Use `DEMO-ECRE-22375` como clave ficticia. Esta demostración ejecuta el backend del repositorio con hojas en memoria y conserva cambios entre recargas mientras siga activo el proceso. Reiniciar el proceso repone las muestras ficticias. El demo estático anterior sigue disponible para la digitación.
 
 En la demostración, los accesos **Ir a digitación** abren la etapa elegida. Para revisar las tres etapas con el mismo código, genere una sesión para **Todas las etapas habilitadas**. Hay evaluaciones ficticias para Entrada, Proceso y Salida. Seleccione un estudiante antes de marcar por teclado o mouse. Los borradores se conservan por sesión y etapa.
+
+### Jornadas de digitación
+
+Desde Entrada, Proceso o Salida, pulse **Iniciar digitación**. Seleccione el nivel y los grados. Entre los grados elegidos, marque solo las secciones que participarán o use **Todas las secciones**. Revise el resumen y pulse **Iniciar jornada**. Las opciones de vigencia son 1, 2, 3 y 4 horas o una duración personalizada de 10 a 720 minutos. Las horas de vencimiento del menú se muestran en America/Lima.
+
+La jornada autoriza únicamente grupos con estudiantes activos y al menos un instrumento habilitado en la etapa seleccionada. El servidor calcula de nuevo esas combinaciones antes de almacenar la jornada y fija el alcance exacto por evaluación. Los grados y secciones solo son válidos juntos cuando existe esa combinación. El contador de bloques recibidos representa envíos individuales y no exámenes completos.
+
+**Copiar enlace autorizado** copia la URL completa para distribuirla solo a las estaciones autorizadas. El código temporal también permite la entrada manual. Los enlaces de la demostración con 127.0.0.1 sirven en la misma computadora. **Cerrar digitación** revoca la autorización sin borrar respuestas ya recibidas ni el borrador del navegador. El Motor de evaluaciones y las operaciones de hojas se encuentran en **Configuración administrativa**.

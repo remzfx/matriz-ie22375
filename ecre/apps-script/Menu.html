@@ -288,6 +288,10 @@
       font-size: 0.94rem;
       font-weight: 600;
     }
+    .selector-jornada[aria-pressed="true"] { background:var(--brand-dark); color:#fff; }
+    .jornada-grupos { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
+    .jornadas-lista { overflow-x:auto; }
+
     .stage-metrics {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -494,11 +498,12 @@
           </div>
           <div class="stage-metrics">
             <div>Evaluaciones hab.<strong id="metricEvalENTRADA">0</strong></div>
-            <div>Exámenes reg.<strong id="metricRegENTRADA">0</strong></div>
+            <div>Bloques recibidos<strong id="metricRegENTRADA">0</strong></div>
+            <div>Jornadas activas<strong id="metricJorENTRADA">0</strong></div>
           </div>
           <div class="stage-actions">
-            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="ENTRADA">Habilitar sesión AIP</button>
-            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="ENTRADA">Ir a digitación</button>
+            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="ENTRADA">Iniciar digitación</button>
+            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="ENTRADA">Abrir formulario</button>
           </div>
         </article>
 
@@ -510,11 +515,12 @@
           </div>
           <div class="stage-metrics">
             <div>Evaluaciones hab.<strong id="metricEvalPROCESO">0</strong></div>
-            <div>Exámenes reg.<strong id="metricRegPROCESO">0</strong></div>
+            <div>Bloques recibidos<strong id="metricRegPROCESO">0</strong></div>
+            <div>Jornadas activas<strong id="metricJorPROCESO">0</strong></div>
           </div>
           <div class="stage-actions">
-            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="PROCESO">Habilitar sesión AIP</button>
-            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="PROCESO">Ir a digitación</button>
+            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="PROCESO">Iniciar digitación</button>
+            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="PROCESO">Abrir formulario</button>
           </div>
         </article>
 
@@ -526,11 +532,12 @@
           </div>
           <div class="stage-metrics">
             <div>Evaluaciones hab.<strong id="metricEvalSALIDA">0</strong></div>
-            <div>Exámenes reg.<strong id="metricRegSALIDA">0</strong></div>
+            <div>Bloques recibidos<strong id="metricRegSALIDA">0</strong></div>
+            <div>Jornadas activas<strong id="metricJorSALIDA">0</strong></div>
           </div>
           <div class="stage-actions">
-            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="SALIDA">Habilitar sesión AIP</button>
-            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="SALIDA">Ir a digitación</button>
+            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="SALIDA">Iniciar digitación</button>
+            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="SALIDA">Abrir formulario</button>
           </div>
         </article>
       </section>
@@ -580,7 +587,7 @@
               <h3 class="sec-title">Configuración</h3>
               <span class="badge-active">Fase 1 activa</span>
             </div>
-            <p class="sec-desc">Inicialización idempotente del esquema ECRE_IE22375, año académico y sesiones temporales de digitación para el AIP.</p>
+            <p class="sec-desc">Administre el año académico, los instrumentos y las hojas de ECRE.</p>
           </div>
           <button id="btnMostrarConfig" type="button" class="btn btn-outline">Abrir configuración base</button>
         </article>
@@ -611,12 +618,12 @@
       <div id="avisoModuloPendiente" class="workspace-panel hidden" role="status" aria-live="polite"></div>
 
       <!-- Panel operativo de Configuración Fase 1 y Sesiones de Digitación AIP -->
-      <section id="panelConfiguracion" class="workspace-panel" aria-labelledby="tituloGestionSesiones">
+      <section id="panelConfiguracion" class="workspace-panel" aria-labelledby="tituloConfiguracion">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div>
-            <h3 id="tituloGestionSesiones">Autorización temporal de digitación</h3>
+            <h3 id="tituloConfiguracion">Configuración administrativa</h3>
             <p style="margin:0;color:var(--muted);font-size:0.9rem;">
-              Genere un código temporal para la etapa y los grupos autorizados. Carga baja de 15, habitual de 35 y máxima de 40 estaciones simultáneas.
+              Administre el catálogo de evaluaciones y las hojas de ECRE.
             </p>
           </div>
           <button id="btnInicializarEsquema" type="button" class="btn btn-outline">Inicializar / Verificar hojas ECRE_IE22375</button>
@@ -679,7 +686,13 @@
           </div>
         </details>
 
-        <form id="formNuevaSesion" class="form-grid">
+      </section>
+
+      <section id="panelJornadas" class="workspace-panel" aria-labelledby="tituloGestionSesiones">
+        <h3 id="tituloGestionSesiones">Jornadas de digitación</h3>
+        <p>Capacidad habitual de 35 estaciones y máxima de 40.</p>
+        <form id="formNuevaSesion">
+          <div class="form-grid">
           <div class="field">
             <label for="sesEtapa">Etapa autorizada</label>
             <select id="sesEtapa">
@@ -697,47 +710,59 @@
               <option value="SECUNDARIA">Solo Secundaria</option>
             </select>
           </div>
-          <div class="field">
-            <label for="sesGrados">Grados (ej. * o 2,4)</label>
-            <input id="sesGrados" type="text" value="*" maxlength="30" aria-label="Grados permitidos">
           </div>
-          <div class="field">
-            <label for="sesSecciones">Secciones (ej. * o A,B)</label>
-            <input id="sesSecciones" type="text" value="*" maxlength="30" aria-label="Secciones permitidas">
+          <fieldset>
+            <legend>Grados</legend>
+            <button id="sesTodosGrados" type="button" class="btn btn-outline selector-jornada" aria-pressed="false">Todos los grados</button>
+            <div id="sesGrados" class="jornada-grupos"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Secciones disponibles</legend>
+            <button id="sesTodasSecciones" type="button" class="btn btn-outline selector-jornada" aria-pressed="false">Todas las secciones</button>
+            <div id="sesSecciones" class="jornada-grupos"></div>
+          </fieldset>
+          <div class="form-grid">
+            <div class="field">
+              <label for="sesVigencia">Vigencia</label>
+              <select id="sesVigencia">
+                <option value="60">1 hora</option><option value="120" selected>2 horas</option>
+                <option value="180">3 horas</option><option value="240">4 horas</option>
+                <option value="personalizada">Personalizada</option>
+              </select>
+            </div>
+            <div class="field hidden" id="sesCampoDuracion">
+              <label for="sesDuracion">Minutos</label>
+              <input id="sesDuracion" type="number" min="10" max="720" value="120">
+            </div>
           </div>
-          <div class="field">
-            <label for="sesDuracion">Vigencia (minutos)</label>
-            <input id="sesDuracion" type="number" min="15" max="480" value="120">
-          </div>
-          <div class="field" style="display:flex;align-items:flex-end;">
-            <button id="btnCrearSesion" type="submit" class="btn btn-primary" style="width:100%;">Generar código de sesión</button>
-          </div>
+          <p id="sesResumen" role="status" aria-live="polite"></p>
+          <button id="btnCrearSesion" type="submit" class="btn btn-primary" disabled>Iniciar jornada</button>
         </form>
 
         <div id="cajaNuevoToken" class="token-result" role="region" aria-live="polite">
-          <strong>Nueva sesión temporal creada y almacenada (solo hash SHA-256 en servidor):</strong><br>
+          <strong>Jornada iniciada. Código para ingreso manual</strong><br>
           <span id="textoNuevoToken" class="token-code"></span>
           <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;">
-            <button id="btnCopiarToken" type="button" class="btn btn-outline">Copiar código</button>
-            <a id="linkAbrirConToken" href="#digitacion" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Abrir formulario de digitación con esta sesión</a>
+            <button id="btnCopiarToken" type="button" class="btn btn-outline">Copiar enlace autorizado</button>
+            <a id="linkAbrirConToken" href="#digitacion" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Abrir formulario autorizado</a>
           </div>
         </div>
 
-        <h4 style="margin:20px 0 6px;font-size:0.96rem;">Sesiones temporales abiertas en el año activo</h4>
-        <table class="sessions-table" aria-label="Sesiones de digitación activas">
+        <h4 style="margin:20px 0 6px;font-size:0.96rem;">Jornadas activas del año</h4>
+        <div class="jornadas-lista"><table class="sessions-table" aria-label="Sesiones de digitación activas">
           <thead>
             <tr>
               <th>ID Sesión</th>
               <th>Código (prefijo)</th>
               <th>Etapa / Nivel / Grupo</th>
-              <th>Expira (hora servidor)</th>
+              <th>Vence (hora de Lima)</th>
               <th>Acción</th>
             </tr>
           </thead>
           <tbody id="tablaSesionesBody">
             <tr><td colspan="5" style="color:var(--muted);">Sin sesiones abiertas cargadas.</td></tr>
           </tbody>
-        </table>
+        </table></div>
       </section>
     </div>
   </main>
@@ -803,6 +828,92 @@
         qs('estadoMensaje').textContent = texto;
       }
 
+      var gradosJornada = new Set(), seleccionJornada = new Set(), creandoJornada = false;
+      var ultimaJornadaId = '';
+
+      function nivelJornada(nivel) { return nivel === 'PRIMARIA' ? 'Primaria' : 'Secundaria'; }
+
+      function mostrarFechaLima(valor) {
+        var fecha = new Date(valor);
+        if (!Number.isFinite(fecha.getTime())) return '—';
+        var zona = {timeZone:'America/Lima'};
+        var dia = new Intl.DateTimeFormat('es-PE',Object.assign({day:'2-digit',month:'2-digit',year:'numeric'},zona)).format(fecha);
+        var partes = new Intl.DateTimeFormat('es-PE',Object.assign({hour:'numeric',minute:'2-digit',hour12:true},zona)).formatToParts(fecha);
+        var hora = partes.map(function(p){return p.type==='dayPeriod' ? (/p/i.test(p.value)?'p. m.':'a. m.') : p.value;}).join('');
+        return dia + ' — ' + hora;
+      }
+
+      function gruposDisponibles() {
+        var etapa = qs('sesEtapa').value, nivel = qs('sesNivel').value;
+        return Array.from(new Set(((ultimoEstado && ultimoEstado.gruposJornada) || []).filter(function(g){
+          return (etapa==='*' || g.etapa===etapa) && (nivel==='*' || g.grupo.split('|')[0]===nivel);
+        }).map(function(g){return g.grupo;})));
+      }
+
+      function etiquetaGrupo(grupo) {
+        var a = grupo.split('|');
+        return nivelJornada(a[0]) + ' ' + a[1] + '.° ' + a[2];
+      }
+
+      function minutosJornada() {
+        return Number(qs('sesVigencia').value==='personalizada' ? qs('sesDuracion').value : qs('sesVigencia').value);
+      }
+
+      function botonJornada(contenedor, etiqueta, activo, accion, valor) {
+        var boton = document.createElement('button');
+        boton.type='button'; boton.className='btn btn-outline selector-jornada';
+        boton.textContent=etiqueta;
+        boton.setAttribute('aria-pressed',String(activo));
+        if (valor) boton.setAttribute('data-grupo',valor);
+        boton.addEventListener('click',accion);
+        contenedor.appendChild(boton);
+      }
+
+      function pintarJornada() {
+        var grupos = gruposDisponibles();
+        var grados = Array.from(new Set(grupos.map(function(g){return g.slice(0,g.lastIndexOf('|'));})));
+        gradosJornada = new Set(Array.from(gradosJornada).filter(function(g){return grados.indexOf(g)>=0;}));
+        var secciones = grupos.filter(function(g){return gradosJornada.has(g.slice(0,g.lastIndexOf('|')));});
+        seleccionJornada = new Set(Array.from(seleccionJornada).filter(function(g){return secciones.indexOf(g)>=0;}));
+        var conGrados=qs('sesGrados'), conSecciones=qs('sesSecciones');
+        conGrados.textContent=''; conSecciones.textContent='';
+        var todosGrados=grados.length>0 && grados.every(function(g){return gradosJornada.has(g);});
+        qs('sesTodosGrados').setAttribute('aria-pressed',String(todosGrados));
+        qs('sesTodosGrados').disabled=!grados.length;
+        grados.forEach(function(g){
+          var p=g.split('|');
+          botonJornada(conGrados,nivelJornada(p[0])+' '+p[1]+'.°',gradosJornada.has(g),function(){
+            if(gradosJornada.has(g)) gradosJornada.delete(g); else gradosJornada.add(g);
+            pintarJornada();
+          },g);
+        });
+        qs('sesTodasSecciones').disabled=!secciones.length;
+        qs('sesTodasSecciones').setAttribute('aria-pressed',String(secciones.length>0 && secciones.every(function(g){return seleccionJornada.has(g);})));
+        secciones.forEach(function(g){
+          botonJornada(conSecciones,etiquetaGrupo(g),seleccionJornada.has(g),function(){
+            if(seleccionJornada.has(g)) seleccionJornada.delete(g); else seleccionJornada.add(g);
+            pintarJornada();
+          },g);
+        });
+        qs('sesCampoDuracion').classList.toggle('hidden',qs('sesVigencia').value!=='personalizada');
+        var minutos=minutosJornada(), vigenciaOk=Number.isInteger(minutos) && minutos>=10 && minutos<=720;
+        qs('sesResumen').textContent = !grupos.length ? 'No hay grupos con evaluaciones habilitadas para esta selección.' :
+          !seleccionJornada.size ? 'Seleccione los grados y las secciones para revisar la jornada.' :
+          ((ultimoEstado.institucion || {}).anioLectivo || '')+' · '+(qs('sesEtapa').value==='*'?'Etapas habilitadas':qs('sesEtapa').value)+
+          ' · '+Array.from(seleccionJornada).map(etiquetaGrupo).join(', ')+' · '+(vigenciaOk?minutos+' minutos':'Vigencia de 10 a 720 minutos requerida');
+        qs('btnCrearSesion').disabled=creandoJornada || !seleccionJornada.size || !vigenciaOk;
+      }
+
+      function cambiarContextoJornada() {
+        gradosJornada.clear(); seleccionJornada.clear(); pintarJornada();
+      }
+
+      function jornadaDisponible(etapa) {
+        var actual = (ultimoEstado && ultimoEstado.sesionesActivas || []).find(function(s){return s.sesionId===ultimaJornadaId;});
+        return Boolean(ultimoTokenDigitacion && actual && Date.parse(actual.expiraEn)>Date.now() &&
+          (!etapa || alcanceUltimoToken.indexOf('*')>=0 || alcanceUltimoToken.indexOf(etapa)>=0));
+      }
+
       function urlDigitacion(etapaOpcional, tokenOpcional) {
         var params = new URLSearchParams(window.location.search || '');
         var esDemo = params.get('demo') === '1';
@@ -825,11 +936,16 @@
         qs('instSubtitulo').textContent = inst.subtitulo || 'Evaluación Censal Regional de Estudiantes';
         qs('inputAnioLectivo').value = inst.anioLectivo || String(new Date().getFullYear());
 
+        var sesiones = res.sesionesActivas || [];
         var rEtapas = res.resumenEtapas || {};
         ['ENTRADA', 'PROCESO', 'SALIDA'].forEach(function (et) {
           var dato = rEtapas[et] || { evaluaciones: 0, registros: 0 };
           qs('metricEval' + et).textContent = String(dato.evaluaciones || 0);
           qs('metricReg' + et).textContent = String(dato.registros || 0);
+          qs('metricJor' + et).textContent = String(sesiones.filter(function(s){
+            var etapas = s.etapasPermitidas.split(',');
+            return etapas.indexOf('*')>=0 || etapas.indexOf(et)>=0;
+          }).length);
         });
 
         var tot = res.totales || { estudiantesActivos: 0, evaluacionesAnio: 0, respuestasRegistradas: 0, sesionesAbiertas: 0 };
@@ -838,16 +954,17 @@
         resumenEl.textContent =
           'Año ' + (inst.anioLectivo || '') + ' · ' +
           tot.evaluacionesAnio + ' evaluaciones · ' +
-          tot.respuestasRegistradas + ' exámenes almacenados · ' +
-          tot.sesionesAbiertas + ' sesiones abiertas';
+          tot.respuestasRegistradas + ' bloques recibidos · ' +
+          tot.sesionesAbiertas + ' jornadas activas';
 
         var tbody = qs('tablaSesionesBody');
         tbody.textContent = '';
-        var sesiones = res.sesionesActivas || [];
+        pintarJornada();
+        if (!jornadaDisponible()) qs('cajaNuevoToken').classList.remove('visible');
         if (!res.inicializada) {
           informarEstado('El libro ECRE_IE22375 aún requiere inicialización de hojas. Use «Inicializar / Verificar hojas».', 'warn');
         } else {
-          informarEstado('Conectado a ECRE_IE22375 · Hora servidor: ' + (res.fechaHoraServidor || ''), 'ok');
+          informarEstado('Datos actualizados · ' + mostrarFechaLima(res.fechaHoraServidor), 'ok');
         }
 
         if (sesiones.length === 0) {
@@ -866,8 +983,9 @@
           var cols = [
             s.sesionId,
             s.codigoPrefijo,
-            s.etapasPermitidas + ' · ' + s.nivelesPermitidos + ' · Grados:' + s.gradosPermitidos + ' · Sec:' + s.seccionesPermitidas,
-            s.expiraEn
+            s.etapasPermitidas + ' · ' + (s.grupos && s.grupos.length ? s.grupos.map(etiquetaGrupo).join(', ') :
+              s.nivelesPermitidos + ' · Grados: ' + s.gradosPermitidos + ' · Secciones: ' + s.seccionesPermitidas),
+            mostrarFechaLima(s.expiraEn)
           ];
           cols.forEach(function (val) {
             var td = document.createElement('td');
@@ -880,7 +998,7 @@
           btnCerrar.className = 'btn btn-danger';
           btnCerrar.style.minHeight = '38px';
           btnCerrar.style.padding = '6px 12px';
-          btnCerrar.textContent = 'Cerrar sesión';
+          btnCerrar.textContent = 'Cerrar digitación';
           btnCerrar.addEventListener('click', function () { cerrarSesion(s.sesionId); });
           tdAcc.appendChild(btnCerrar);
           tr.appendChild(tdAcc);
@@ -910,16 +1028,16 @@
       }
 
       async function cerrarSesion(sesionId) {
-        informarEstado('Cerrando sesión ' + sesionId + '…', 'warn');
+        informarEstado('Cerrando digitación…', 'warn');
         try {
           var res = await llamarServidor('ecreCerrarSesionDigitacion', { adminToken: adminToken, sesionId: sesionId });
           if (!res || !res.ok) {
-            informarEstado((res && res.mensaje) || 'No se pudo cerrar la sesión.', 'error');
+            informarEstado((res && res.mensaje) || 'No se pudo cerrar la digitación.', 'error');
             return;
           }
           await cargarMenu();
         } catch (err) {
-          informarEstado(err.message || 'Error al cerrar sesión.', 'error');
+          informarEstado(err.message || 'Error al cerrar la digitación.', 'error');
         }
       }
 
@@ -965,7 +1083,7 @@
 
       qs('btnInicializarEsquema').addEventListener('click', async function () {
         qs('btnInicializarEsquema').disabled = true;
-        informarEstado('Verificando e inicializando de forma idempotente las 7 hojas de ECRE_IE22375…', 'warn');
+        informarEstado('Verificando las hojas de ECRE…', 'warn');
         try {
           var res = await llamarServidor('ecreInicializarBase', { adminToken: adminToken });
           if (!res || !res.ok) {
@@ -1249,51 +1367,71 @@
         }
       });
 
+      qs('sesEtapa').addEventListener('change',cambiarContextoJornada);
+      qs('sesNivel').addEventListener('change',cambiarContextoJornada);
+      qs('sesVigencia').addEventListener('change',pintarJornada);
+      qs('sesDuracion').addEventListener('input',pintarJornada);
+      qs('sesTodosGrados').addEventListener('click',function(){
+        var grados=Array.from(new Set(gruposDisponibles().map(function(g){return g.slice(0,g.lastIndexOf('|'));})));
+        gradosJornada = new Set(grados.every(function(g){return gradosJornada.has(g);}) ? [] : grados);
+        pintarJornada();
+      });
+      qs('sesTodasSecciones').addEventListener('click',function(){
+        var grupos=gruposDisponibles().filter(function(g){return gradosJornada.has(g.slice(0,g.lastIndexOf('|')));});
+        seleccionJornada = new Set(grupos.every(function(g){return seleccionJornada.has(g);}) ? [] : grupos);
+        pintarJornada();
+      });
+
       qs('formNuevaSesion').addEventListener('submit', async function (ev) {
         ev.preventDefault();
-        qs('btnCrearSesion').disabled = true;
-        informarEstado('Creando autorización temporal de digitación…', 'warn');
+        if (creandoJornada || !seleccionJornada.size || qs('btnCrearSesion').disabled) return;
+        creandoJornada=true;
+        pintarJornada();
+        informarEstado('Preparando la jornada…', 'warn');
         try {
-          var payload = {
-            adminToken: adminToken,
-            anioLectivo: String(qs('inputAnioLectivo').value || '').trim(),
-            etapasPermitidas: qs('sesEtapa').value,
-            nivelesPermitidos: qs('sesNivel').value,
-            gradosPermitidos: qs('sesGrados').value,
-            seccionesPermitidas: qs('sesSecciones').value,
-            duracionMin: Number(qs('sesDuracion').value) || 120,
-            descripcionAula: 'Sesión ECRE del AIP'
-          };
+          var payload = {adminToken:adminToken,anioLectivo:ultimoEstado.institucion.anioLectivo,
+            etapasPermitidas:qs('sesEtapa').value,nivelesPermitidos:qs('sesNivel').value,
+            grupos:Array.from(seleccionJornada),duracionMin:minutosJornada(),descripcionAula:'Jornada ECRE del AIP'};
           var res = await llamarServidor('ecreCrearSesionDigitacion', payload);
           if (!res || !res.ok) {
-            informarEstado((res && res.mensaje) || 'No se pudo crear la sesión.', 'error');
+            informarEstado((res && res.mensaje) || 'No se pudo iniciar la jornada.', 'error');
             return;
           }
           ultimoTokenDigitacion = res.sesionToken;
+          ultimaJornadaId = res.sesionId;
           alcanceUltimoToken = String(res.etapasPermitidas || payload.etapasPermitidas).split(',').map(function(e){return e.trim();});
           qs('textoNuevoToken').textContent = res.sesionToken;
-          qs('linkAbrirConToken').href = urlDigitacion(payload.etapasPermitidas, res.sesionToken);
+          qs('linkAbrirConToken').setAttribute('href',urlDigitacion(payload.etapasPermitidas,res.sesionToken));
           qs('cajaNuevoToken').classList.add('visible');
           await cargarMenu();
         } catch (err) {
-          informarEstado(err.message || 'Error al generar sesión.', 'error');
+          informarEstado(err.message || 'Error al iniciar la jornada.', 'error');
         } finally {
-          qs('btnCrearSesion').disabled = false;
+          creandoJornada=false;
+          pintarJornada();
         }
       });
 
-      qs('btnCopiarToken').addEventListener('click', function () {
-        if (!ultimoTokenDigitacion || !navigator.clipboard) return;
-        navigator.clipboard.writeText(ultimoTokenDigitacion).then(function () {
-          informarEstado('Código de sesión copiado al portapapeles.', 'ok');
-        }).catch(function () {});
+      qs('btnCopiarToken').addEventListener('click', async function () {
+        if (!jornadaDisponible()) {
+          informarEstado('La jornada ya no está disponible. Inicie otra para copiar su enlace.', 'warn');
+          return;
+        }
+        try {
+          var enlace = new URL(qs('linkAbrirConToken').getAttribute('href'), window.location.href).href;
+          await navigator.clipboard.writeText(enlace);
+          informarEstado('Enlace autorizado copiado.', 'ok');
+        } catch (_) {
+          informarEstado('No se pudo copiar. Use el enlace «Abrir formulario autorizado» o el código manual.', 'warn');
+        }
       });
 
       document.querySelectorAll('.btn-etapa-sesion').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var etapa = btn.getAttribute('data-etapa');
           qs('sesEtapa').value = etapa;
-          qs('panelConfiguracion').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          cambiarContextoJornada();
+          qs('panelJornadas').scrollIntoView({ behavior: 'smooth', block: 'start' });
           qs('sesNivel').focus();
         });
       });
@@ -1301,8 +1439,7 @@
       document.querySelectorAll('.btn-abrir-digitacion').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var etapa = btn.getAttribute('data-etapa');
-          var reutilizable = alcanceUltimoToken.indexOf('*') >= 0 || alcanceUltimoToken.indexOf(etapa) >= 0;
-          var destino = urlDigitacion(etapa, reutilizable ? ultimoTokenDigitacion : '');
+          var destino = urlDigitacion(etapa, jornadaDisponible(etapa) ? ultimoTokenDigitacion : '');
           window.open(destino, '_blank', 'noopener');
         });
       });

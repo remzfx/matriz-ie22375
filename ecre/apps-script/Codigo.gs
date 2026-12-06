@@ -664,6 +664,7 @@ function crearMotorEcre_(customEnv) {
       return { ok: false, codigo: 'SESION_EXPIRADA', mensaje: 'La sesión temporal de digitación ha expirado. Solicite una nueva autorización al docente PIP.' };
     }
 
+    var autorizados = parseJsonSeguro_(encontrada.INSTRUMENTOS_AUTORIZADOS, {});
     return {
       ok: true,
       sesion: {
@@ -676,7 +677,8 @@ function crearMotorEcre_(customEnv) {
         grados: listaAlcance_(encontrada.GRADOS_PERMITIDOS),
         secciones: listaAlcance_(encontrada.SECCIONES_PERMITIDAS),
         evaluaciones: listaAlcance_(encontrada.EVALUACIONES_PERMITIDAS),
-        instrumentos: parseJsonSeguro_(encontrada.INSTRUMENTOS_AUTORIZADOS, {})
+        instrumentos: autorizados,
+        jornada: autorizados.__jornada || null
       }
     };
   }
@@ -687,6 +689,7 @@ function crearMotorEcre_(customEnv) {
   }
 
   function evaluacionPermitidaEnSesion_(ev, ses, soloConsulta) {
+    if (ses.jornada && !Object.prototype.hasOwnProperty.call(ses.jornada.porEvaluacion,ev.EVALUACION_ID)) return false;
     if (ev.INSTRUMENTO_JSON && !soloConsulta && ses.instrumentos[ev.EVALUACION_ID] !== marcaInstrumento_(ev)) return false;
     if (claveNorm_(ev.ESTADO) !== 'HABILITADA') return false;
     if (String(ev.ANIO_LECTIVO).trim() !== String(ses.anioLectivo).trim()) return false;
@@ -734,7 +737,9 @@ function crearMotorEcre_(customEnv) {
     for (var i = 0; i < paqueteCat.evaluaciones.length; i++) {
       var ev = paqueteCat.evaluaciones[i];
       if (!evaluacionPermitidaEnSesion_(ev, ses) || reemplazadas.has(ev.EVALUACION_ID) || !areaHabilitada_(ev,areasCfg)) continue;
-      var seccionesEv = listaAlcance_(ev.SECCIONES_HABILITADAS).filter(function (s) {
+      var seccionesEv = listaAlcance_(ev.SECCIONES_HABILITADAS);
+      if (ses.jornada) seccionesEv = ses.jornada.porEvaluacion[ev.EVALUACION_ID].filter(function(sec){return permiteEnLista_(seccionesEv,sec);});
+      seccionesEv = seccionesEv.filter(function (s) {
         return s === '*' || permiteEnLista_(ses.secciones, s);
       });
       if (seccionesEv.length === 0) continue;
@@ -817,7 +822,7 @@ function crearMotorEcre_(customEnv) {
     if (!nivel || !grado || !seccion) {
       return { ok: false, codigo: 'FILTRO_INCOMPLETO', mensaje: 'Seleccione nivel, grado y sección.' };
     }
-    if (!permiteEnLista_(ses.niveles, nivel) || !permiteEnLista_(ses.grados, claveNorm_(grado)) || !permiteEnLista_(ses.secciones, seccion)) {
+    if ((ses.jornada && ses.jornada.grupos.indexOf([nivel,grado,seccion].join('|'))<0) || !permiteEnLista_(ses.niveles, nivel) || !permiteEnLista_(ses.grados, claveNorm_(grado)) || !permiteEnLista_(ses.secciones, seccion)) {
       auditar_(null, {
         tipo: 'LISTADO_FUERA_DE_ALCANCE', actor: 'DIGITACION', sesionId: ses.sesionId,
         resultado: 'RECHAZADO', codigo: 'ALCANCE_NO_AUTORIZADO', detalle: nivel + '|' + grado + '|' + seccion
@@ -976,7 +981,8 @@ function crearMotorEcre_(customEnv) {
         claveNorm_(evalFila.NIVEL) !== nivel ||
         String(evalFila.GRADO).trim() !== grado ||
         claveNorm_(evalFila.AREA_CODIGO) !== areaCodigo ||
-        !permiteEnLista_(secsEval, seccion)) {
+        !permiteEnLista_(secsEval, seccion) ||
+        (ses.jornada && ses.jornada.porEvaluacion[evaluacionId].indexOf(seccion)<0)) {
       return { ok: false, codigo: 'CONTEXTO_INCONSISTENTE', mensaje: 'Los datos de etapa, nivel, grado, sección o área no coinciden con la evaluación seleccionada.' };
     }
 
@@ -1373,6 +1379,8 @@ function crearMotorEcre_(customEnv) {
     var tablaSes = leerTabla_(ss.getSheetByName('SESIONES'));
     var tablaPad = leerTabla_(ss.getSheetByName('PADRON'));
 
+    var disponibles = opcionesJornada_(ss,paqueteCat,anio,tablaPad.rows);
+    var idsDisponibles = new Set(disponibles.map(function(d){return d.ev.EVALUACION_ID;}));
     var resumenEtapas = {
       ENTRADA: { evaluaciones: 0, registros: 0 },
       PROCESO: { evaluaciones: 0, registros: 0 },
@@ -1383,7 +1391,7 @@ function crearMotorEcre_(customEnv) {
       var ev = paqueteCat.evaluaciones[i];
       if (String(ev.ANIO_LECTIVO).trim() !== anio) continue;
       var et = claveNorm_(ev.ETAPA);
-      if (claveNorm_(ev.ESTADO) === 'HABILITADA' && resumenEtapas[et]) resumenEtapas[et].evaluaciones++;
+      if (idsDisponibles.has(ev.EVALUACION_ID) && resumenEtapas[et]) resumenEtapas[et].evaluaciones++;
       evaluacionesAnio.push({
         evaluacionId: String(ev.EVALUACION_ID),
         etapa: et,
@@ -1424,7 +1432,8 @@ function crearMotorEcre_(customEnv) {
         seccionesPermitidas: String(filaSes.SECCIONES_PERMITIDAS || '*'),
         descripcionAula: String(filaSes.DESCRIPCION_AULA || ''),
         creadaEn: String(filaSes.CREADA_EN || ''),
-        expiraEn: String(filaSes.EXPIRA_EN || '')
+        expiraEn: String(filaSes.EXPIRA_EN || ''),
+        grupos: (parseJsonSeguro_(filaSes.INSTRUMENTOS_AUTORIZADOS,{}).__jornada || {}).grupos || []
       });
     }
 
@@ -1461,6 +1470,9 @@ function crearMotorEcre_(customEnv) {
         sesionesAbiertas: sesionesActivas.length
       },
       evaluaciones: evaluacionesAnio,
+      gruposJornada: disponibles.flatMap(function(d){
+        return d.secciones.map(function(sec){return {etapa:d.ev.ETAPA,grupo:[d.ev.NIVEL,d.ev.GRADO,sec].join('|')};});
+      }).filter(function(d,i,arr){return arr.findIndex(function(a){return a.etapa===d.etapa && a.grupo===d.grupo;})===i;}),
       sesionesActivas: sesionesActivas,
       actor: admin.actor,
       fechaHoraServidor: isoServidor_()
@@ -1774,6 +1786,92 @@ function crearMotorEcre_(customEnv) {
     }
   }
 
+  function opcionesJornada_(ss, paquete, anio, padron) {
+    var cfg = paquete.cfg;
+    var etapas = new Set(parseJsonSeguro_(cfg.ETAPAS_HABILITADAS,[]).filter(function(e){return e.activa!==false;}).map(function(e){return e.codigo;}));
+    var niveles = parseJsonSeguro_(cfg.NIVELES_ESTRUCTURA,{});
+    var areas = parseJsonSeguro_(cfg.AREAS_CATALOGO,[]);
+    var reemplazadas = new Set(paquete.evaluaciones.map(function(ev){return ev.REEMPLAZA_ID;}));
+    var bloques = leerTabla_(ss.getSheetByName('BLOQUES')).rows;
+    var aulas = new Set(padron.filter(function(st){
+      return String(st.ANIO_LECTIVO)===anio && ['ACTIVO','MATRICULADO'].indexOf(claveNorm_(st.ESTADO || 'ACTIVO'))>=0;
+    }).map(function(st){return [claveNorm_(st.NIVEL),String(st.GRADO),seccionNorm_(st.SECCION)].join('|');}));
+    var disponibles = [];
+    paquete.evaluaciones.forEach(function(ev){
+      if (ev.ANIO_LECTIVO!==anio || ev.ESTADO!=='HABILITADA' || !etapas.has(ev.ETAPA) ||
+          reemplazadas.has(ev.EVALUACION_ID) || !areaHabilitada_(ev,areas)) return;
+      var nivel = niveles[ev.NIVEL];
+      var grado = nivel && nivel.grados.find(function(g){return String(g.grado)===ev.GRADO;});
+      if (!grado) return;
+      var autorizadas = listaAlcance_(ev.SECCIONES_HABILITADAS);
+      var secciones = grado.secciones.map(seccionNorm_).filter(function(sec){
+        return aulas.has([ev.NIVEL,ev.GRADO,sec].join('|')) && permiteEnLista_(autorizadas,sec);
+      });
+      try { if (!secciones.length || !bloquesPara_(ev,bloques).length) return; }
+      catch (_) { return; } // Un instrumento incompleto no puede autorizar una jornada.
+      disponibles.push({ev:ev,secciones:secciones});
+    });
+    return disponibles;
+  }
+
+  function filtroJornada_(valor, permitidos) {
+    if (valor == null || valor === '*') return ['*'];
+    if (typeof valor !== 'string' || !valor.trim()) return null;
+    var partes = valor.split(',').map(function(p){return claveNorm_(p)==='UNICA' ? 'ÚNICA' : claveNorm_(p);});
+    return partes.every(function(p){return p && permitidos.has(p);}) ? Array.from(new Set(partes)) : null;
+  }
+
+  function resolverJornada_(ss, paquete, anio, p) {
+    var cfg = paquete.cfg;
+    var niveles = parseJsonSeguro_(cfg.NIVELES_ESTRUCTURA,{});
+    var gradosInstitucion = new Set(), seccionesInstitucion = new Set();
+    Object.keys(niveles).forEach(function(n){
+      niveles[n].grados.forEach(function(g){
+        gradosInstitucion.add(String(g.grado));
+        g.secciones.forEach(function(sec){seccionesInstitucion.add(seccionNorm_(sec));});
+      });
+    });
+    var filtros = [
+      filtroJornada_(p.etapasPermitidas,new Set(parseJsonSeguro_(cfg.ETAPAS_HABILITADAS,[]).filter(function(e){return e.activa!==false;}).map(function(e){return e.codigo;}))),
+      filtroJornada_(p.nivelesPermitidos,new Set(Object.keys(niveles))),
+      filtroJornada_(p.gradosPermitidos,gradosInstitucion),
+      filtroJornada_(p.seccionesPermitidas,seccionesInstitucion),
+      filtroJornada_(p.evaluacionesPermitidas,new Set(paquete.evaluaciones.map(function(ev){return claveNorm_(ev.EVALUACION_ID);})))
+    ];
+    var usaGrupos = Object.prototype.hasOwnProperty.call(p,'grupos');
+    if (filtros.some(function(f){return !f;}) || (usaGrupos ? !Array.isArray(p.grupos) || !p.grupos.length ||
+        p.grupos.some(function(g){return typeof g!=='string';}) : p.gradosPermitidos == null || p.seccionesPermitidas == null))
+      return {ok:false,codigo:'ALCANCE_INVALIDO',mensaje:'Seleccione grados y secciones válidos de la jornada.'};
+
+    var elegidos = usaGrupos ? new Set(p.grupos) : null;
+    var grupos = new Set(), gruposPorEvaluacion = Object.create(null), instrumentos = Object.create(null), etapas = new Set();
+    opcionesJornada_(ss,paquete,anio,leerTabla_(ss.getSheetByName('PADRON')).rows).forEach(function(d){
+      var ev = d.ev;
+      if (!permiteEnLista_(filtros[0],ev.ETAPA) || !permiteEnLista_(filtros[1],ev.NIVEL) ||
+          !permiteEnLista_(filtros[2],ev.GRADO) || !permiteEnLista_(filtros[4],claveNorm_(ev.EVALUACION_ID))) return;
+      var compatibles = d.secciones.filter(function(sec){
+        var grupo = [ev.NIVEL,ev.GRADO,sec].join('|');
+        return permiteEnLista_(filtros[3],sec) && (!elegidos || elegidos.has(grupo));
+      });
+      if (!compatibles.length) return;
+      gruposPorEvaluacion[ev.EVALUACION_ID] = compatibles;
+      compatibles.forEach(function(sec){grupos.add([ev.NIVEL,ev.GRADO,sec].join('|'));});
+      if (ev.INSTRUMENTO_JSON) instrumentos[ev.EVALUACION_ID] = marcaInstrumento_(ev);
+      etapas.add(ev.ETAPA);
+    });
+    if (elegidos && Array.from(elegidos).some(function(g){return !grupos.has(g);}))
+      return {ok:false,codigo:'GRUPOS_NO_DISPONIBLES',mensaje:'Uno o más grupos no tienen una evaluación disponible para esta jornada.'};
+    if (!grupos.size) return {ok:false,codigo:'JORNADA_SIN_EVALUACIONES',mensaje:'No hay evaluaciones habilitadas para los grupos solicitados.'};
+    var partes = Array.from(grupos).map(function(g){return g.split('|');});
+    if (!filtros.slice(1,4).every(function(f,i){return f.every(function(v){return v==='*' || partes.some(function(g){return g[i]===v;});});}))
+      return {ok:false,codigo:'GRUPOS_NO_DISPONIBLES',mensaje:'Uno o más grados o secciones no están disponibles.'};
+    return {ok:true,grupos:Array.from(grupos),etapas:Array.from(etapas).join(','),
+      niveles:Array.from(new Set(partes.map(function(g){return g[0];}))).join(','),
+      grados:Array.from(new Set(partes.map(function(g){return g[1];}))).join(','),
+      secciones:Array.from(new Set(partes.map(function(g){return g[2];}))).join(','),
+      evaluaciones:filtros[4].join(','),instrumentos:instrumentos,gruposPorEvaluacion:gruposPorEvaluacion};
+  }
+
   function crearSesionDigitacion_(payload) {
     var admin = exigirAdmin_(payload);
     var lock = env_().LockService.getScriptLock();
@@ -1785,12 +1883,12 @@ function crearMotorEcre_(customEnv) {
       exigirEsquemaListo_(ss);
       var cfg = leerMapaConfig_(ss);
       var anio = textoLimpio_(payload.anioLectivo || cfg.ANIO_LECTIVO || ahora_().getFullYear(), 10);
-      var duracionMin = Math.min(Math.max(parseInt(payload.duracionMin || cfg.SESION_DURACION_MIN || 120, 10) || 120, 10), 720);
-      var etapas = textoLimpio_(payload.etapasPermitidas || '*', 120).toUpperCase();
-      var niveles = textoLimpio_(payload.nivelesPermitidos || '*', 120).toUpperCase();
-      var grados = textoLimpio_(payload.gradosPermitidos || '*', 120).toUpperCase();
-      var secciones = textoLimpio_(payload.seccionesPermitidas || '*', 120).toUpperCase();
-      var evaluaciones = textoLimpio_(payload.evaluacionesPermitidas || '*', 300).toUpperCase();
+      var duracionMin = Number(payload.duracionMin == null ? (cfg.SESION_DURACION_MIN || 120) : payload.duracionMin);
+      if (!Number.isInteger(duracionMin) || duracionMin<10 || duracionMin>720)
+        return {ok:false,codigo:'VIGENCIA_INVALIDA',mensaje:'Indique una vigencia de 10 a 720 minutos.'};
+      var alcance = resolverJornada_(ss,obtenerCatalogoOptimizado_(ss,true),anio,payload);
+      if (!alcance.ok) return alcance;
+      var etapas=alcance.etapas, niveles=alcance.niveles, grados=alcance.grados, secciones=alcance.secciones, evaluaciones=alcance.evaluaciones;
       var descripcion = textoLimpio_(payload.descripcionAula || 'Aula de Innovación Pedagógica', 120);
 
       var e = env_();
@@ -1810,17 +1908,8 @@ function crearMotorEcre_(customEnv) {
       var expiraEn = isoServidor_(new Date(ahoraFecha.getTime() + duracionMin * 60 * 1000));
 
       var shSes = ss.getSheetByName('SESIONES');
-      var instrumentos = {};
-      var alcance = {anioLectivo:anio,etapas:listaAlcance_(etapas),niveles:listaAlcance_(niveles),grados:listaAlcance_(grados),
-        evaluaciones:listaAlcance_(evaluaciones),instrumentos:{}};
-      var catalogo = obtenerCatalogoOptimizado_(ss,true).evaluaciones;
-      var reemplazadas = new Set(catalogo.map(function(ev){ return ev.REEMPLAZA_ID; }));
-      catalogo.forEach(function (ev) {
-        if (ev.INSTRUMENTO_JSON && !reemplazadas.has(ev.EVALUACION_ID) && evaluacionPermitidaEnSesion_(ev,alcance,true) &&
-            listaAlcance_(ev.SECCIONES_HABILITADAS).some(function(sec){return sec==='*' || permiteEnLista_(listaAlcance_(secciones),sec);}))
-          instrumentos[ev.EVALUACION_ID] = marcaInstrumento_(ev);
-      });
-      var pins = JSON.stringify(instrumentos);
+      alcance.instrumentos.__jornada = {grupos:alcance.grupos,porEvaluacion:alcance.gruposPorEvaluacion};
+      var pins = JSON.stringify(alcance.instrumentos);
       if (pins.length > 45000) return {ok:false,codigo:'ALCANCE_EXTENSO',mensaje:'Limite la sesión a menos instrumentos.'};
       var columnasSesion = shSes.getRange(1,1,1,shSes.getLastColumn()).getValues()[0];
       if (columnasSesion.indexOf('INSTRUMENTOS_AUTORIZADOS') !== 15) return {ok:false,codigo:'ESQUEMA_PENDIENTE',mensaje:'Inicialice las hojas antes de crear sesiones.'};

@@ -272,6 +272,22 @@
     return { ok: true, fila: fila };
   }
 
+  function opcionesJornadaDemo(db, anio) {
+    var opciones = [];
+    db.EVALUACIONES.filter(function(ev){
+      return String(ev.ANIO_LECTIVO)===anio && ev.ESTADO==='HABILITADA' && bloquesDemo(ev,db).length;
+    }).forEach(function(ev){
+      var aulas = db.PADRON.filter(function(st){
+        return st.ESTADO==='ACTIVO' && String(st.ANIO_LECTIVO)===anio && st.NIVEL===ev.NIVEL &&
+          st.GRADO===ev.GRADO && permitido(listaAlcance(ev.SECCIONES_HABILITADAS),st.SECCION);
+      });
+      Array.from(new Set(aulas.map(function(st){return st.SECCION;}))).forEach(function(sec){
+        opciones.push({etapa:ev.ETAPA,grupo:[ev.NIVEL,ev.GRADO,sec].join('|'),ev:ev,sec:sec});
+      });
+    });
+    return opciones;
+  }
+
   var apiDemo = {
     ecreAutenticarAdmin: function (p) {
       if (String((p && p.clave) || '') !== DEMO_ADMIN_CLAVE) {
@@ -313,7 +329,7 @@
           seccionesPermitidas: s.SECCIONES_PERMITIDAS,
           descripcionAula: s.DESCRIPCION_AULA,
           creadaEn: s.CREADA_EN,
-          expiraEn: s.EXPIRA_EN
+          expiraEn: s.EXPIRA_EN, grupos: s.GRUPOS || []
         };
       });
 
@@ -332,6 +348,7 @@
         etapas: JSON.parse(cfg.ETAPAS_HABILITADAS || '[]'),
         niveles: JSON.parse(cfg.NIVELES_ESTRUCTURA || '{}'),
         areasCatalogo: JSON.parse(cfg.AREAS_CATALOGO || '[]'),
+        gruposJornada: opcionesJornadaDemo(db,anio).map(function(g){return {etapa:g.etapa,grupo:g.grupo};}),
         resumenEtapas: resumen,
         totales: {
           estudiantesActivos: db.PADRON.filter(function (st) { return String(st.ANIO_LECTIVO) === anio; }).length,
@@ -387,7 +404,19 @@
       var db = leerBaseDemo();
       var cfg = cfgMapa(db);
       var anio = String((p && p.anioLectivo) || cfg.ANIO_LECTIVO || '2026');
-      var dur = Math.max(15, Number(p.duracionMin) || 120);
+      var dur=Number(p.duracionMin == null ? 120 : p.duracionMin);
+      if (!Number.isInteger(dur) || dur<10 || dur>720) return {ok:false,codigo:'VIGENCIA_INVALIDA'};
+      var disponibles=opcionesJornadaDemo(db,anio).filter(function(g){
+        return permitido(listaAlcance(p.etapasPermitidas),g.etapa) && permitido(listaAlcance(p.nivelesPermitidos),g.ev.NIVEL);
+      });
+      if (!Array.isArray(p.grupos) || !p.grupos.length ||
+          p.grupos.some(function(g){return !disponibles.some(function(d){return d.grupo===g;});}))
+        return {ok:false,codigo:'GRUPOS_NO_DISPONIBLES',mensaje:'Seleccione grupos con evaluación disponible.'};
+      var porEvaluacion={}, etapas=new Set();
+      disponibles.filter(function(g){return p.grupos.indexOf(g.grupo)>=0;}).forEach(function(g){
+        (porEvaluacion[g.ev.EVALUACION_ID] ||= []).push(g.sec);
+        etapas.add(g.etapa);
+      });
       var rand = Math.random().toString(36).slice(2, 8).toUpperCase();
       var tokenPlano = 'ECRE-' + rand + '-AIP';
       var creada = new Date();
@@ -398,11 +427,11 @@
         TOKEN_HASH: sha256SimpleDemo(tokenPlano),
         CODIGO_PREFIJO: 'ECRE-' + rand.slice(0, 3) + '***',
         ANIO_LECTIVO: anio,
-        ETAPAS_PERMITIDAS: String(p.etapasPermitidas || '*').toUpperCase(),
+        ETAPAS_PERMITIDAS: Array.from(etapas).join(','),
         NIVELES_PERMITIDOS: String(p.nivelesPermitidos || '*').toUpperCase(),
         GRADOS_PERMITIDOS: String(p.gradosPermitidos || '*').toUpperCase(),
         SECCIONES_PERMITIDAS: String(p.seccionesPermitidas || '*').toUpperCase(),
-        EVALUACIONES_PERMITIDAS: '*',
+        EVALUACIONES_PERMITIDAS: '*', GRUPOS:p.grupos, POR_EVALUACION:porEvaluacion,
         DESCRIPCION_AULA: p.descripcionAula || 'Aula de Innovación Pedagógica',
         ESTADO: 'ABIERTA',
         CREADA_EN: isoDemo(creada),
@@ -418,7 +447,7 @@
         sesionToken: tokenPlano,
         codigoPrefijo: 'ECRE-' + rand.slice(0, 3) + '***',
         anioLectivo: anio,
-        etapasPermitidas: String(p.etapasPermitidas || '*').toUpperCase(),
+        etapasPermitidas: Array.from(etapas).join(','),
         expiraEn: isoDemo(expira)
       };
     },
@@ -470,7 +499,7 @@
           String(ev.ANIO_LECTIVO) === String(ses.ANIO_LECTIVO) &&
           permitido(etapasSes, ev.ETAPA) &&
           permitido(nivelesSes, ev.NIVEL) &&
-          permitido(gradosSes, ev.GRADO);
+          permitido(gradosSes, ev.GRADO) && (!ses.POR_EVALUACION || Object.hasOwn(ses.POR_EVALUACION,ev.EVALUACION_ID));
       }).map(function (ev) {
         var bloques = bloquesDemo(ev,db);
         return {
@@ -479,7 +508,7 @@
           etapa: ev.ETAPA,
           nivel: ev.NIVEL,
           grado: ev.GRADO,
-          seccionesHabilitadas: listaAlcance(ev.SECCIONES_HABILITADAS).filter(function (s) { return s === '*' || permitido(secsSes, s); }),
+          seccionesHabilitadas: (ses.POR_EVALUACION ? ses.POR_EVALUACION[ev.EVALUACION_ID] : listaAlcance(ev.SECCIONES_HABILITADAS)).filter(function (s) { return s === '*' || permitido(secsSes, s); }),
           areaCodigo: ev.AREA_CODIGO,
           areaNombre: ev.AREA_NOMBRE,
           bloques:bloques,
@@ -521,6 +550,7 @@
       var seccion = String(p.seccion || '').toUpperCase();
       if (seccion === 'UNICA') seccion = 'ÚNICA';
 
+      if (ses.GRUPOS && ses.GRUPOS.indexOf([nivel,grado,seccion].join('|'))<0) return {ok:false,codigo:'ALCANCE_NO_AUTORIZADO'};
       var lista = db.PADRON.filter(function (st) {
         return st.ESTADO === 'ACTIVO' &&
           String(st.ANIO_LECTIVO) === String(ses.ANIO_LECTIVO) &&
@@ -581,6 +611,8 @@
       var ev = db.EVALUACIONES.find(function (x) { return x.EVALUACION_ID === p.evaluacionId && x.ESTADO === 'HABILITADA'; });
       if (!ev) return { ok: false, codigo: 'EVALUACION_NO_HABILITADA', mensaje: 'La evaluación seleccionada no está habilitada.' };
 
+      if (ses.POR_EVALUACION && (ses.POR_EVALUACION[ev.EVALUACION_ID] || []).indexOf(seccion)<0)
+        return {ok:false,codigo:'ALCANCE_NO_AUTORIZADO'};
       var bloque=bloquesDemo(ev,db).find(function(b){return b.bloqueId===(p.bloqueId||'GENERAL');});
       if (!bloque || (p.bloqueId && (p.bloqueVersion!==bloque.version || p.bloqueRevision!==bloque.revision))) return {ok:false,codigo:'BLOQUE_NO_VIGENTE'};
       var respuestas = Array.isArray(p.respuestas) ? p.respuestas : [];

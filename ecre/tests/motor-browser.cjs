@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const path = require('node:path');
 const { chromium } = require(process.env.ECRE_PLAYWRIGHT || 'playwright');
 const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
 
@@ -14,7 +15,12 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     browser = await chromium.launch({ channel: 'msedge' });
     const ancho = Number(process.argv[2] || 390);
     const contexto = await browser.newContext({ viewport: { width: ancho, height: 900 } });
+    await contexto.addInitScript(() => {
+      Object.defineProperty(navigator,'clipboard',{value:{writeText: async texto => { window.enlaceCopiado = texto; }}});
+    });
     const page = await contexto.newPage();
+    const capturas = process.env.ECRE_CAPTURAS;
+    if (capturas) await fs.mkdir(capturas,{recursive:true});
     const problemas = [];
     page.on('pageerror', err => problemas.push(err.message));
     await contexto.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -78,12 +84,33 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     await page.click('#motorGuardarArea');
     await page.waitForFunction(() => document.querySelector('#motorAreaExistente option:checked')?.textContent.includes('deshabilitada'));
 
-    await page.selectOption('#sesEtapa', 'ENTRADA');
+    await page.locator('.btn-etapa-sesion[data-etapa="ENTRADA"]').click();
     await page.selectOption('#sesNivel', 'SECUNDARIA');
+    assert.equal(await page.locator('#btnCrearSesion').isDisabled(),true);
+    await page.locator('#sesGrados [data-grupo="SECUNDARIA|2"]').click();
+    const grupos = await page.locator('#sesSecciones [data-grupo]').evaluateAll(botones=>botones.map(b=>b.dataset.grupo));
+    assert.deepEqual(grupos,['SECUNDARIA|2|A','SECUNDARIA|2|B']);
+    await page.locator('#sesSecciones [data-grupo="SECUNDARIA|2|A"]').click();
+    await page.selectOption('#sesVigencia','personalizada');
+    await page.fill('#sesDuracion','90');
+    assert.match(await page.locator('#sesResumen').textContent(), /Secundaria 2.° A · 90 minutos/);
+    if (capturas) await page.locator('#panelJornadas').screenshot({path:path.join(capturas,'jornada-'+ancho+'.png')});
     await page.click('#btnCrearSesion');
     const destino = page.locator('#linkAbrirConToken');
     await destino.waitFor();
     const urlEntrada = new URL(await destino.getAttribute('href'), origin).href;
+    await page.click('#btnCopiarToken');
+    const enlace = await page.evaluate(()=>window.enlaceCopiado);
+    assert.equal(enlace,urlEntrada);
+    const tokenEntrada = new URLSearchParams(new URL(enlace).hash.slice(1)).get('sesion');
+    const idEntrada = ctx.motor.validarSesionDigitacion({sesionToken:tokenEntrada}).sesion.sesionId;
+    const filaEntrada = page.locator('#tablaSesionesBody tr').filter({hasText:idEntrada});
+    assert.match(await filaEntrada.textContent(), /\d{2}\/\d{2}\/\d{4} — .*([ap]\. m\.)/);
+    assert.equal(await page.locator('#metricJorENTRADA').textContent(),'2');
+    if (capturas && ancho===1366) {
+      await page.locator('#cajaNuevoToken').screenshot({path:path.join(capturas,'enlace-autorizado.png')});
+      await page.locator('.stage-card[data-etapa="ENTRADA"]').screenshot({path:path.join(capturas,'tarjeta-entrada.png')});
+    }
     async function abrirDesdeMenu(etapa) {
       const [pestana] = await Promise.all([
         contexto.waitForEvent('page'),
@@ -98,6 +125,10 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     await sinCodigo.close();
 
     await page.selectOption('#sesEtapa', '*');
+    await page.selectOption('#sesNivel','*');
+    await page.selectOption('#sesVigencia','240');
+    await page.click('#sesTodosGrados');
+    await page.click('#sesTodasSecciones');
     await page.click('#btnCrearSesion');
     await page.waitForFunction(url => document.querySelector('#linkAbrirConToken').href !== url, urlEntrada);
     for (const etapa of ['ENTRADA','PROCESO','SALIDA']) {
@@ -120,11 +151,26 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     await page.waitForFunction(() => document.querySelector('#resumenEvaluacionActiva').textContent.includes('Lectura · 18 preguntas'));
     await page.selectOption('#selEstudiante',{index:1});
     await page.locator('.opt-letter[data-valor="A"]').first().click();
+    const admin = await contexto.newPage();
+    await admin.goto(origin+'/Menu.html');
+    await admin.fill('#inputClaveAdmin',CLAVE_DEMO);
+    await admin.click('#btnIngresarAdmin');
+    const filaCierre = admin.locator('#tablaSesionesBody tr').filter({hasText:idEntrada});
+    await filaCierre.getByRole('button',{name:'Cerrar digitación'}).click();
+    await filaCierre.waitFor({state:'detached'});
+    await admin.close();
+    await page.bringToFront();
+    for (const boton of await page.locator('.opt-letter[data-valor="A"]').all()) await boton.click();
+    await page.click('#btnRevisarEnviar');
+    await page.click('#btnConfirmarGuardar');
+    await page.waitForFunction(()=>document.querySelector('#zonaMensajes').textContent.includes('cerrada'));
+    assert.equal(await page.locator('#zonaExito').isVisible(),false);
+    assert.match(await page.locator('#pillPendientes').textContent(),/0 pendientes/);
     const borrador = await page.evaluate(() => Object.keys(sessionStorage).find(k=>k.startsWith('ecre_digitacion_borrador_temp_v1:')));
     assert.ok(borrador);
     const { actualizadoMs: marcaAnterior, ...antesDeCambiar } = await page.evaluate(k=>JSON.parse(sessionStorage.getItem(k)),borrador);
     const {adminToken} = ctx.motor.autenticarAdmin({clave:CLAVE_DEMO});
-    const otra = ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026'});
+    const otra = ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026',gradosPermitidos:'*',seccionesPermitidas:'*'});
     await page.goto(origin+'/Digitacion.html#sesion='+encodeURIComponent(otra.sesionToken));
     await page.waitForSelector('#vistaFormulario:not(.hidden)');
     const { actualizadoMs: marcaFinal, ...despuesDeCambiar } = await page.evaluate(k=>JSON.parse(sessionStorage.getItem(k)),borrador);
@@ -132,7 +178,7 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     assert.deepEqual(despuesDeCambiar, antesDeCambiar);
     assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),1);
     assert.deepEqual(problemas, []);
-    console.log('Edge '+ancho+' px: editor, vista previa, persistencia, JSON, áreas, digitación y borradores aislados por sesión.');
+    console.log('Edge '+ancho+' px: editor, áreas, jornadas, alcance, enlace, cierre y conservación del borrador.');
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => servidor.close(resolve));

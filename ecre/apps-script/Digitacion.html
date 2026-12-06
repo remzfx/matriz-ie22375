@@ -457,7 +457,7 @@
       <div>
         <p id="lblInstitucion" style="margin:0;font-weight:700;font-size:0.84rem;color:#bfdbfe;">I.E. N.° 22375 — Santa Rosa</p>
         <h1>ECRE — Hoja de Digitación de Respuestas</h1>
-        <p id="lblSubtituloSesion">Digitación local rápida · Envío atómico único · Sin calificación en pantalla</p>
+        <p id="lblSubtituloSesion">Digitación de respuestas ECRE</p>
       </div>
       <div class="session-meta">
         <span id="chipConexionRed" class="chip hidden">En línea</span>
@@ -814,6 +814,14 @@
           } catch (_) {}
         });
         return mejor;
+      }
+
+      function mostrarFechaLima(valor) {
+        var fecha = new Date(valor);
+        if (!Number.isFinite(fecha.getTime())) return '—';
+        var fechaLima = new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',day:'2-digit',month:'2-digit',year:'numeric'}).format(fecha);
+        var horaLima = new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',hour:'numeric',minute:'2-digit',hour12:true}).format(fecha);
+        return fechaLima + ' — ' + horaLima.replace(/[\u00a0\u202f]/g,' ');
       }
 
       function leerHashParametros(hash) {
@@ -1456,7 +1464,7 @@
         mostrarExito(
           'Examen almacenado correctamente para ' + nombreGuardado +
           ' · Bloque: ' + estado.evaluacion.nombre + ' · Registro: ' + res.registroId + sufijoRec +
-          ' · Servidor: ' + res.fechaHoraServidor +
+          ' · Recibido: ' + mostrarFechaLima(res.fechaHoraServidor) +
           '. Formulario listo para el siguiente estudiante de la misma aula.'
         );
         qs('selEstudiante').focus();
@@ -1676,7 +1684,7 @@
 
           qs('lblInstitucion').textContent = (res.institucion && res.institucion.nombre) || 'I.E. N.° 22375 — Santa Rosa';
           qs('lblSubtituloSesion').textContent =
-            (res.sesion.descripcionAula || 'Aula de Innovación') + ' · Sesión ' + res.sesion.sesionId + ' (vigente hasta ' + res.sesion.expiraEn + ')';
+            (res.sesion.descripcionAula || 'Aula de Innovación') + ' · Sesión ' + res.sesion.sesionId + ' (vigente hasta ' + mostrarFechaLima(res.sesion.expiraEn) + ')';
           qs('chipConexionRed').classList.remove('hidden');
           actualizarEstadoRedUI();
           qs('anioSesion').value=res.sesion.anioLectivo;

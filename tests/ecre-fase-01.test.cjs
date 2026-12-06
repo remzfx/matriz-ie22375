@@ -251,6 +251,7 @@ function montarDomHtml(rutaRelativa, { motor, search = '', hash = '#sesion=TOKEN
     sessionStorage: crearStorage(memSession),
     localStorage: crearStorage(memLocal),
     URLSearchParams,
+    URL,
     Uint32Array,
     crypto: { getRandomValues: (arr) => crypto.randomFillSync(arr) },
     navigator: { clipboard: { writeText: async () => {} } },
@@ -608,7 +609,7 @@ test('6. Validación de datos, duplicados, reintentos idempotentes, errores de a
   assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, respuestas: ['A', 'B', 'C', 'D', ''] }).codigo, 'PREGUNTAS_PENDIENTES');
   assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, respuestas: ['A', 'B', 'C', 'D', 'E'] }).codigo, 'ALTERNATIVA_INVALIDA');
   assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, estudianteId: 'EST-FICT-S2B-01' }).codigo, 'ESTUDIANTE_INVALIDO');
-  assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, evaluacionId: 'EV-2026-PRO-S2-MAT', etapa: 'PROCESO' }).codigo, 'EVALUACION_NO_HABILITADA');
+  assert.equal(ctx.motor.guardarRespuestasDigitacion({ ...basePayload, evaluacionId: 'EV-2026-PRO-S2-MAT', etapa: 'PROCESO' }).codigo, 'ALCANCE_NO_AUTORIZADO');
 
   /* Error de almacenamiento en UI: NUNCA muestra mensaje de éxito ni borra las respuestas */
   const ui = montarDomHtml('ecre/apps-script/Digitacion.html', {
@@ -689,7 +690,7 @@ test('6. Validación de datos, duplicados, reintentos idempotentes, errores de a
   assert.equal(trasCierre.codigo, 'SESION_CERRADA');
 
   /* Sesión expirada por reloj de servidor rechaza nuevos envíos */
-  const sesCorta = ctx.motor.crearSesionDigitacion({ adminToken, anioLectivo: '2026', duracionMin: 15 });
+  const sesCorta = ctx.motor.crearSesionDigitacion({ adminToken, anioLectivo: '2026', gradosPermitidos:'*', seccionesPermitidas:'*', duracionMin: 15 });
   ctx.avanzarTiempoMs(16 * 60 * 1000);
   const trasExpirar = ctx.motor.validarSesionDigitacion({ sesionToken: sesCorta.sesionToken });
   assert.equal(trasExpirar.ok, false);
@@ -912,7 +913,7 @@ for(const administrado of [false,true]) for(const clientes of cargas)test((perfi
   const m=(p)=>ctx.motor.motorEvaluaciones({adminToken,...p});
   const original=m({accion:'leer'}).instrumentos.find(i=>i.id===evaluacionId);
   assert.equal(m({accion:'editar',id:evaluacionId,revision:original.revision,instrumento:original,motivo:'Instrumento ficticio para concurrencia'}).ok,true);
-  sesionToken=ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026',evaluacionesPermitidas:evaluacionId}).sesionToken;
+  sesionToken=ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026',gradosPermitidos:'*',seccionesPermitidas:'*',evaluacionesPermitidas:evaluacionId}).sesionToken;
  }
  const bloques=ctx.motor.validarSesionDigitacion({sesionToken}).evaluaciones.find(e=>e.evaluacionId===evaluacionId).bloques;
  for(let i=0;i<clientes;i++){
@@ -1123,7 +1124,7 @@ test('Versiones y sesiones conservan los originales y bloquean formularios obsol
   const leer = () => motor({accion:'leer'});
   const original = leer().instrumentos.find(i=>i.area==='MAT' && i.etapa==='ENTRADA');
   const edit = (accion, i, bloques) => motor({accion,id:i.id,revision:i.revision,instrumento:{...i,bloques}});
-  const sesion = () => ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026'}).sesionToken;
+  const sesion = () => ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026',gradosPermitidos:'*',seccionesPermitidas:'*'}).sesionToken;
   const catalogo = token => ctx.motor.validarSesionDigitacion({sesionToken:token}).evaluaciones;
   const get = id => leer().instrumentos.find(i=>i.id===id);
   const payload = (sesionToken,ev,solicitudId,estudianteId='EST-FICT-S2A-01') => {
@@ -1175,7 +1176,7 @@ test('Versiones y sesiones conservan los originales y bloquean formularios obsol
 });
 
 test('Navegación ECRE: el menú solo adjunta un código que autoriza la etapa elegida', async () => {
-  const ctx = crearEntornoAppsScriptSintetico();
+  const ctx = crearEntornoAppsScriptSintetico({ahoraInicialMs:Date.now()});
   const {adminToken} = sembrarBaseFicticiaCompleta(ctx);
   const ui = montarDomHtml('ecre/apps-script/Menu.html', {
     motor: ctx.motor, memSession: new Map([['ecre_admin_token_v1', adminToken]])
@@ -1188,6 +1189,10 @@ test('Navegación ECRE: el menú solo adjunta un código que autoriza la etapa e
     await ui.estabilizar();
   }
   doc.getElementById('sesEtapa').value = 'ENTRADA';
+  doc.getElementById('sesNivel').value = '*';
+  doc.getElementById('sesVigencia').value = '120';
+  doc.getElementById('sesTodosGrados').click();
+  doc.getElementById('sesTodasSecciones').click();
   doc.getElementById('formNuevaSesion').dispatchEvent({type:'submit'});
   await ui.estabilizar();
 
@@ -1214,7 +1219,7 @@ test('Navegación ECRE: respeta la etapa pública y bloquea sesiones o evaluacio
   assert.equal(d.getElementById('vistaFormulario').classList.contains('hidden'),true);
   assert.match(d.getElementById('zonaMensajes').textContent,/No hay una evaluación habilitada para PROCESO/);
 
-  const soloEntrada = ctx.motor.crearSesionDigitacion({adminToken,etapasPermitidas:'ENTRADA',anioLectivo:'2026'});
+  const soloEntrada = ctx.motor.crearSesionDigitacion({adminToken,etapasPermitidas:'ENTRADA',anioLectivo:'2026',gradosPermitidos:'*',seccionesPermitidas:'*'});
   const almacen = new Map([['ecre_digitacion_sesion_v1',soloEntrada.sesionToken]]);
   d = await abrir('SALIDA',null,almacen);
   assert.equal(d.getElementById('vistaFormulario').classList.contains('hidden'),true);
@@ -1222,8 +1227,9 @@ test('Navegación ECRE: respeta la etapa pública y bloquea sesiones o evaluacio
 
   const hoja = ctx.libro.getSheetByName('EVALUACIONES');
   hoja.getRange(hoja._matriz.findIndex(f=>f[0]==='EV-2026-PRO-S2-MAT')+1,12).setValue('HABILITADA');
+  const jornada = ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026',gradosPermitidos:'*',seccionesPermitidas:'*'});
   for (const etapa of ['ENTRADA','PROCESO','SALIDA']) {
-    d = await abrir(etapa,null,new Map(),'etapa='+etapa+'&sesion='+sesionToken);
+    d = await abrir(etapa,null,new Map(),'etapa='+etapa+'&sesion='+jornada.sesionToken);
     assert.equal(d.getElementById('vistaFormulario').classList.contains('hidden'),false);
     assert.equal(d.getElementById('selEtapa').value,etapa);
   }
@@ -1273,4 +1279,45 @@ test('Navegación ECRE: el borrador se aísla por etapa y solo se digita con est
   assert.equal(el(doc,'selEtapa').value,'ENTRADA');
   assert.equal(el(doc,'pillMarcadas').textContent,'Alternativas: 1');
   assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),1);
+});
+
+test('Jornada ECRE: valida el alcance antes de escribir y conserva grupos exactos', () => {
+  const ctx = crearEntornoAppsScriptSintetico();
+  const {adminToken} = sembrarBaseFicticiaCompleta(ctx);
+  const hoja = ctx.libro.getSheetByName('SESIONES');
+  const auditoria = ctx.libro.getSheetByName('AUDITORIA');
+  const anterior = [hoja.getLastRow(),auditoria.getLastRow()];
+  const base = {adminToken,anioLectivo:'2026',etapasPermitidas:'ENTRADA',duracionMin:180};
+  const crear = p => ctx.motor.crearSesionDigitacion({...base,...p});
+  for (const p of [{},{grupos:[]},{gradosPermitidos:'*1',seccionesPermitidas:'A'},
+    {gradosPermitidos:'2',seccionesPermitidas:'*A'},{gradosPermitidos:'9',seccionesPermitidas:'A'},
+    {gradosPermitidos:'2',seccionesPermitidas:'Z'},{gradosPermitidos:'2,',seccionesPermitidas:'A'}]) {
+    assert.equal(crear(p).codigo,'ALCANCE_INVALIDO');
+  }
+  assert.equal(crear({etapasPermitidas:'PROCESO',gradosPermitidos:'*',seccionesPermitidas:'*'}).codigo,'JORNADA_SIN_EVALUACIONES');
+  assert.equal(crear({grupos:['SECUNDARIA|2|A','SECUNDARIA|2|ÚNICA']}).codigo,'GRUPOS_NO_DISPONIBLES');
+  assert.equal(crear({grupos:['SECUNDARIA|2|A'],duracionMin:9}).codigo,'VIGENCIA_INVALIDA');
+  assert.deepEqual([hoja.getLastRow(),auditoria.getLastRow()],anterior);
+
+  // Primaria 2 B pasa a estar disponible, pero esta jornada solo selecciona Primaria 2 A y Secundaria 2 B.
+  const evaluaciones = ctx.libro.getSheetByName('EVALUACIONES');
+  evaluaciones.getRange(evaluaciones._matriz.findIndex(f=>f[0]==='EV-2026-ENT-P2-COM')+1,6).setValue('A,B');
+  ctx.libro.getSheetByName('PADRON').appendRow(['EST-FICT-P2B-01','','Prueba','Simulada','PRIMARIA','2','B',1,'ACTIVO','2026','']);
+  const s = crear({grupos:['PRIMARIA|2|A','SECUNDARIA|2|B']});
+  assert.equal(s.ok,true);
+  assert.equal(Date.parse(s.expiraEn)-Date.parse(s.creadaEn),180*60000);
+  const scope = ctx.motor.validarSesionDigitacion({sesionToken:s.sesionToken});
+  assert.deepEqual(scope.evaluaciones.find(e=>e.evaluacionId==='EV-2026-ENT-P2-COM').seccionesHabilitadas,['A']);
+  assert.deepEqual(scope.evaluaciones.find(e=>e.evaluacionId==='EV-2026-ENT-S2-MAT').seccionesHabilitadas,['B']);
+  assert.equal(ctx.motor.listarEstudiantesDigitacion({sesionToken:s.sesionToken,nivel:'PRIMARIA',grado:'2',seccion:'B'}).codigo,'ALCANCE_NO_AUTORIZADO');
+  const rechazado = {sesionToken:s.sesionToken,evaluacionId:'EV-2026-ENT-P2-COM',solicitudId:'SOL-CRUCE-GRUPO',etapa:'ENTRADA',
+    nivel:'PRIMARIA',grado:'2',seccion:'B',areaCodigo:'COM',estudianteId:'EST-FICT-P2B-01',respuestas:['A','A','A','A']};
+  assert.equal(ctx.motor.guardarRespuestasDigitacion(rechazado).ok,false);
+  assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),1);
+  assert.equal(ctx.motor.cerrarSesionDigitacion({adminToken,sesionId:s.sesionId}).ok,true);
+  assert.equal(ctx.motor.guardarRespuestasDigitacion(rechazado).codigo,'SESION_CERRADA');
+  const corta = crear({grupos:['SECUNDARIA|2|A'],duracionMin:10});
+  assert.equal(corta.ok,true);
+  ctx.avanzarTiempoMs(11*60000);
+  assert.equal(ctx.motor.guardarRespuestasDigitacion({...rechazado,sesionToken:corta.sesionToken}).codigo,'SESION_EXPIRADA');
 });
