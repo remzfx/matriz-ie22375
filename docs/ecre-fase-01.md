@@ -39,7 +39,8 @@ Cada envío pasa por `ecreGuardarRespuestasDigitacion`:
 
 1. **Concurrencia real en Google Apps Script vs pruebas simuladas:**
    - Las pruebas automatizadas en `tests/ecre-fase-01.test.cjs` validan el protocolo lógico de bloqueo, contención `SERVIDOR_OCUPADO`, reintentos con `solicitudId` estable y rechazo de carreras duplicadas sobre un doble sintético en memoria.
-   - **No sustituyen** la prueba física con las **15 computadoras del Aula de Innovación Pedagógica** contra las cuotas y tiempos de bloqueo reales de Google Apps Script / Google Sheets, prevista para la validación operativa posterior.
+   - Alcance oficial ECRE 1.0 en el AIP: carga baja de **15**, habitual de **35** y máxima de **40 estaciones simultáneas**. La validación automatizada cubre los tres perfiles. Los escenarios de 50 y 70 son antecedentes técnicos opcionales.
+   - Las pruebas usan Google Sheets simulado. Las cuotas, los tiempos de bloqueo y la capacidad real de Google Apps Script se comprobarán durante la validación operativa.
 2. **Límite de rendimiento por lectura tabular en hojas muy grandes:**
    - Para el volumen censal de una institución educativa (cientos a pocos miles de registros anuales por libro), la lectura estructurada dentro de `LockService` es rápida y mantenible; si en años futuros se acumularan decenas de miles de filas en una sola pestaña, convendrá archivar libros por año lectivo o indexar en caché de propiedades/hoja resumen.
 3. **Módulos fuera del alcance de la Fase Inicial:**

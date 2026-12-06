@@ -1,8 +1,20 @@
 # ECRE 1.0 — Fase Inicial · I.E. N.° 22375 “Santa Rosa”
 
-Módulo institucional independiente para la **Evaluación Censal Regional de Estudiantes (ECRE)**, diseñado para operar en las **15 computadoras del Aula de Innovación Pedagógica (AIP)** y en digitación consecutiva por lote sin acoplarse ni modificar el backend académico en producción (`Notas 2.0`, `AIP`, `Votación Escolar` ni `EstudiantesBase`).
+Módulo institucional independiente para la **Evaluación Censal Regional de Estudiantes (ECRE)**, diseñado para la digitación simultánea y por lote en el Aula de Innovación Pedagógica (AIP) sin acoplarse ni modificar el backend académico en producción (`Notas 2.0`, `AIP`, `Votación Escolar` ni `EstudiantesBase`).
 
 ---
+
+## Alcance oficial de concurrencia
+
+| Perfil | Estaciones simultáneas |
+| :--- | ---: |
+| Carga baja | 15 |
+| Carga habitual | 35 |
+| Carga máxima | 40 |
+
+La validación oficial simula los tres perfiles, con instrumentos heredados y versionados. Comprueba confirmación de cada envío, recuperación ante desconexión o pérdida del recibo y rechazo de duplicados. La medición de capacidad real de Google Apps Script queda para la validación operativa.
+
+Las pruebas de 50 y 70 estaciones se conservan como antecedentes técnicos. Para reproducir esos escenarios opcionales, ejecute `ECRE_ESTRES_HISTORICO=1 node --test --test-name-pattern="Antecedente técnico" tests/ecre-fase-01.test.cjs`. En PowerShell, defina primero `$env:ECRE_ESTRES_HISTORICO = '1'` y luego ejecute el comando de Node.
 
 ## 1. Estructura de archivos del módulo
 

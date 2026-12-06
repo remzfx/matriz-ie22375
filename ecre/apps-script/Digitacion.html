@@ -690,7 +690,7 @@
           var sel = qs(idSel);
           if (!sel) return;
           sel.textContent = '';
-          for (var n = 1; n <= 70; n++) {
+          for (var n = 1; n <= 40; n++) {
             var cod = 'PC-' + (n < 10 ? '0' + n : String(n));
             var opt = document.createElement('option');
             opt.value = cod;
@@ -1927,7 +1927,7 @@
 
       /* Inicialización */
       var estacionGuardada = sessionStorage.getItem(STORAGE_ESTACION);
-      if (estacionGuardada) {
+      if (Array.from(qs('inputEstacionInicial').options).some(function (opt) { return opt.value === estacionGuardada; })) {
         qs('inputEstacionInicial').value = estacionGuardada;
         qs('selEstacion').value = estacionGuardada;
       }

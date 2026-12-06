@@ -429,7 +429,7 @@ function crearMotorEcre_(customEnv) {
     return paquete;
   }
 
-  /* Padrón cacheado por aula autorizada para atender ráfagas de 35-70 alumnos sin releer PADRON */
+  /* Padrón cacheado por aula autorizada para reutilizar la lectura durante la digitación simultánea */
   function obtenerEstudiantesAulaOptimizados_(ssOpt, anio, nivel, grado, seccion, forzarRefresco) {
     var claveAula = claveCacheAula_(anio, nivel, grado, seccion);
     if (!forzarRefresco) {

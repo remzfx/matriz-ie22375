@@ -429,6 +429,10 @@ test('4. Selección de evaluación, filtrado de estudiantes y cantidad variable 
   });
   await ui.estabilizar();
 
+  for (const id of ['inputEstacionInicial', 'selEstacion']) {
+    const opciones = Array.from(ui.documento.getElementById(id).options, opt => opt.value);
+    assert.deepEqual(opciones, Array.from({length:40}, (_, i) => 'PC-' + String(i+1).padStart(2,'0')).concat('DOCENTE-PIP'));
+  }
   const selNivel = ui.documento.getElementById('selNivel');
   const selGrado = ui.documento.getElementById('selGrado');
   const selSeccion = ui.documento.getElementById('selSeccion');
@@ -889,7 +893,11 @@ test('9. Entorno de demostración sintético opera aislado, simula fallos sin fa
   assert.equal(guardado.conteoMarcadas, 19);
   assert.equal(guardado.conteoBlanco, 2);
 });
-for(const administrado of [false,true]) for(const clientes of [15,35,50,70])test('Ráfaga simultánea con recuperación y confirmación física: '+clientes+(administrado?' · motor configurable':''),()=>{
+const incluirAntecedentes = process.env.ECRE_ESTRES_HISTORICO === '1';
+const cargas = incluirAntecedentes ? [15,35,40,50,70] : [15,35,40];
+const perfilesOficiales = {15:'Carga baja',35:'Carga habitual',40:'Carga máxima'};
+for(const administrado of [false,true]) for(const clientes of cargas)test((perfilesOficiales[clientes] || 'Antecedente técnico')+
+ ' · Ráfaga simultánea con recuperación y recibo: '+clientes+(administrado?' · motor configurable':''),()=>{
  const ctx=crearEntornoAppsScriptSintetico(),{adminToken,sesionToken:legacyToken}=sembrarBaseFicticiaCompleta(ctx);
  let sesionToken=legacyToken;
  const cola=[],confirmados=new Map(),latencias=[];
@@ -907,7 +915,7 @@ for(const administrado of [false,true]) for(const clientes of [15,35,50,70])test
  for(let i=0;i<clientes;i++){
   const id='FICT-EST-'+Math.floor(i/2),bloque=bloques[i%2];
   if(i%2===0)ctx.libro.getSheetByName('PADRON').appendRow([id,'','Prueba','Simulada','SECUNDARIA','2','A',i+1,'ACTIVO','2026','']);
-  cola.push({t:0,i,p:{sesionToken,bloqueId:bloque.bloqueId,bloqueVersion:bloque.version,bloqueRevision:bloque.revision,solicitudId:'SOL-FICT-'+i,evaluacionId,etapa:'ENTRADA',nivel:'SECUNDARIA',grado:'2',seccion:'A',areaCodigo:'MAT',estudianteId:id,respuestas:Array.from({length:5},(_,q)=>'ABCD'[(q+i)%4])}});
+  cola.push({t:0,i,p:{sesionToken,bloqueId:bloque.bloqueId,bloqueVersion:bloque.version,bloqueRevision:bloque.revision,solicitudId:'SOL-FICT-'+i,evaluacionId,etapa:'ENTRADA',nivel:'SECUNDARIA',grado:'2',seccion:'A',areaCodigo:'MAT',estudianteId:id,estacion:'PC-'+String(i+1).padStart(2,'0'),respuestas:Array.from({length:5},(_,q)=>'ABCD'[(q+i)%4])}});
  }
  // Reloj discreto: servicio de 120 ms bajo lock y espera máxima de 4500 ms.
  // Los reintentos se intercalan en la misma cola que las primeras transmisiones.
@@ -929,7 +937,7 @@ for(const administrado of [false,true]) for(const clientes of [15,35,50,70])test
   }
   assert.equal(r.solicitudId,e.p.solicitudId);
   const fila=respuestas._matriz.find(x=>x[0]===r.registroId);
-  assert.ok(fila);assert.equal(fila[10],e.p.estudianteId);assert.equal(fila[22],e.p.bloqueId);assert.deepEqual(JSON.parse(fila[16]),e.p.respuestas);
+  assert.ok(fila);assert.equal(fila[10],e.p.estudianteId);assert.equal(fila[22],e.p.bloqueId);assert.equal(fila[18],e.p.estacion);assert.deepEqual(JSON.parse(fila[16]),e.p.respuestas);
   confirmados.set(e.i,e.p);latencias.push(e.t);
  }
  assert.equal(confirmados.size,clientes);assert.equal(respuestas.getLastRow()-1,clientes);

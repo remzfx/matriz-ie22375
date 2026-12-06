@@ -580,7 +580,7 @@
               <h3 class="sec-title">Configuración</h3>
               <span class="badge-active">Fase 1 activa</span>
             </div>
-            <p class="sec-desc">Inicialización idempotente del esquema ECRE_IE22375, año académico y sesiones temporales para 35 a 70 usuarios simultáneos.</p>
+            <p class="sec-desc">Inicialización idempotente del esquema ECRE_IE22375, año académico y sesiones temporales de digitación para el AIP.</p>
           </div>
           <button id="btnMostrarConfig" type="button" class="btn btn-outline">Abrir configuración base</button>
         </article>
@@ -614,9 +614,9 @@
       <section id="panelConfiguracion" class="workspace-panel" aria-labelledby="tituloGestionSesiones">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div>
-            <h3 id="tituloGestionSesiones">Autorización Temporal de Digitación (35–50 usuarios simultáneos · estrés 70)</h3>
+            <h3 id="tituloGestionSesiones">Autorización temporal de digitación</h3>
             <p style="margin:0;color:var(--muted);font-size:0.9rem;">
-              Genere un código temporal limitado únicamente a la etapa y grupos que rendirán digitación. La interfaz de estudiantes opera localmente y envía cada examen en una sola solicitud protegida.
+              Genere un código temporal para la etapa y los grupos autorizados. Carga baja de 15, habitual de 35 y máxima de 40 estaciones simultáneas.
             </p>
           </div>
           <button id="btnInicializarEsquema" type="button" class="btn btn-outline">Inicializar / Verificar hojas ECRE_IE22375</button>
@@ -1261,7 +1261,7 @@
             gradosPermitidos: qs('sesGrados').value,
             seccionesPermitidas: qs('sesSecciones').value,
             duracionMin: Number(qs('sesDuracion').value) || 120,
-            descripcionAula: 'Sesión ECRE Concurrente (35-70 estaciones)'
+            descripcionAula: 'Sesión ECRE del AIP'
           };
           var res = await llamarServidor('ecreCrearSesionDigitacion', payload);
           if (!res || !res.ok) {
