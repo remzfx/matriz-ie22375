@@ -94,7 +94,6 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     await page.selectOption('#sesVigencia','personalizada');
     await page.fill('#sesDuracion','90');
     assert.match(await page.locator('#sesResumen').textContent(), /Secundaria 2.° A · 90 minutos/);
-    if (capturas) await page.locator('#panelJornadas').screenshot({path:path.join(capturas,'jornada-'+ancho+'.png')});
     await page.click('#btnCrearSesion');
     const destino = page.locator('#linkAbrirConToken');
     await destino.waitFor();
@@ -107,6 +106,7 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     const filaEntrada = page.locator('#tablaSesionesBody tr').filter({hasText:idEntrada});
     assert.match(await filaEntrada.textContent(), /\d{2}\/\d{2}\/\d{4} — .*([ap]\. m\.)/);
     assert.equal(await page.locator('#metricJorENTRADA').textContent(),'2');
+    if (capturas) await page.locator('#panelJornadas').screenshot({path:path.join(capturas,'jornada-'+ancho+'.png')});
     if (capturas && ancho===1366) {
       await page.locator('#cajaNuevoToken').screenshot({path:path.join(capturas,'enlace-autorizado.png')});
       await page.locator('.stage-card[data-etapa="ENTRADA"]').screenshot({path:path.join(capturas,'tarjeta-entrada.png')});

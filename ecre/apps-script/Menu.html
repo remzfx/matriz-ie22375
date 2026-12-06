@@ -291,6 +291,12 @@
     .selector-jornada[aria-pressed="true"] { background:var(--brand-dark); color:#fff; }
     .jornada-grupos { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
     .jornadas-lista { overflow-x:auto; }
+    @media (max-width:600px) {
+      .jornadas-lista .sessions-table, .jornadas-lista tbody, .jornadas-lista tr { display:block; width:100%; }
+      .jornadas-lista thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      .jornadas-lista td { display:block; overflow-wrap:anywhere; }
+      .jornadas-lista td[data-etiqueta]::before { content:attr(data-etiqueta); display:block; font-weight:700; }
+    }
 
     .stage-metrics {
       display: grid;
@@ -987,8 +993,10 @@
               s.nivelesPermitidos + ' · Grados: ' + s.gradosPermitidos + ' · Secciones: ' + s.seccionesPermitidas),
             mostrarFechaLima(s.expiraEn)
           ];
-          cols.forEach(function (val) {
+          var etiquetas = ['Jornada','Código','Etapa y grupos','Vence (hora de Lima)'];
+          cols.forEach(function (val,i) {
             var td = document.createElement('td');
+            td.setAttribute('data-etiqueta',etiquetas[i]);
             td.textContent = val;
             tr.appendChild(td);
           });
