@@ -853,7 +853,10 @@
         var etapa = qs('sesEtapa').value, nivel = qs('sesNivel').value;
         return Array.from(new Set(((ultimoEstado && ultimoEstado.gruposJornada) || []).filter(function(g){
           return (etapa==='*' || g.etapa===etapa) && (nivel==='*' || g.grupo.split('|')[0]===nivel);
-        }).map(function(g){return g.grupo;})));
+        }).map(function(g){return g.grupo;}))).sort(function(a,b) {
+          var x=a.split('|'), y=b.split('|');
+          return x[0].localeCompare(y[0],'es-PE') || Number(x[1])-Number(y[1]) || x[2].localeCompare(y[2],'es-PE');
+        });
       }
 
       function etiquetaGrupo(grupo) {

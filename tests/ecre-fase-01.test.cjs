@@ -1321,3 +1321,51 @@ test('Jornada ECRE: valida el alcance antes de escribir y conserva grupos exacto
   ctx.avanzarTiempoMs(11*60000);
   assert.equal(ctx.motor.guardarRespuestasDigitacion({...rechazado,sesionToken:corta.sesionToken}).codigo,'SESION_EXPIRADA');
 });
+
+test('Demo ECRE: todos los grupos, etapas y áreas configuradas tienen alumnos e instrumentos utilizables', () => {
+  const { crearVistaPrevia, CLAVE_DEMO } = require('../ecre/demo/serve-motor.cjs');
+  const { ctx } = crearVistaPrevia();
+  const { adminToken } = ctx.motor.autenticarAdmin({clave:CLAVE_DEMO});
+  const menu = ctx.motor.obtenerEstadoMenu({adminToken});
+  assert.equal(menu.ok,true);
+  const configurados = Object.entries(menu.niveles).flatMap(([nivel, def]) =>
+    def.grados.flatMap(g => g.secciones.map(s => [nivel,g.grado,s].join('|'))));
+  const etapas = menu.etapas.filter(e=>e.activa!==false).map(e=>e.codigo);
+  assert.deepEqual(etapas,['ENTRADA','PROCESO','SALIDA']);
+  assert.equal(configurados.length,33);
+  for (const etapa of etapas) {
+    assert.deepEqual(new Set(menu.gruposJornada.filter(g=>g.etapa===etapa).map(g=>g.grupo)),new Set(configurados));
+  }
+
+  const crear = (grupos, etapasPermitidas='*') => ctx.motor.crearSesionDigitacion({
+    adminToken,anioLectivo:menu.institucion.anioLectivo,etapasPermitidas,grupos
+  });
+  const jornada = crear(configurados);
+  assert.equal(jornada.ok,true);
+  const { sesionToken } = jornada;
+  const lista = ctx.motor.validarSesionDigitacion({sesionToken});
+  assert.equal(lista.ok,true);
+  for (const grupo of configurados) {
+    const [nivel,grado,seccion] = grupo.split('|');
+    const r = ctx.motor.listarEstudiantesDigitacion({sesionToken,nivel,grado,seccion});
+    assert.equal(r.total,3);
+    assert.equal(new Set(r.estudiantes.map(e=>e.estudianteId)).size,3);
+    const areas = menu.areasCatalogo.filter(a=>a.activo!==false && a.niveles.includes(nivel)).map(a=>a.codigo);
+    for (const etapa of etapas) {
+      const instrumentos = lista.evaluaciones.filter(e=>e.nivel===nivel && e.grado===grado &&
+        e.etapa===etapa && e.seccionesHabilitadas.includes(seccion));
+      assert.deepEqual(new Set(instrumentos.map(e=>e.areaCodigo)),new Set(areas));
+      assert.ok(instrumentos.every(e=>e.bloques.length>0 && e.bloques.every(b=>b.cantidadPreguntas>0)));
+    }
+  }
+
+  const evaluaciones = ctx.libro.getSheetByName('EVALUACIONES');
+  evaluaciones._matriz.forEach((f,i)=>{
+    if (f[2]==='SALIDA' && f[3]==='SECUNDARIA' && f[4]==='1') evaluaciones.getRange(i+1,12).setValue('CERRADA');
+  });
+  const sesiones = ctx.libro.getSheetByName('SESIONES');
+  const antes = sesiones.getLastRow();
+  assert.equal(crear(['SECUNDARIA|1|A'],'SALIDA').codigo,'GRUPOS_NO_DISPONIBLES');
+  assert.equal(sesiones.getLastRow(),antes);
+  assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),1);
+});

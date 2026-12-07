@@ -89,7 +89,7 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     assert.equal(await page.locator('#btnCrearSesion').isDisabled(),true);
     await page.locator('#sesGrados [data-grupo="SECUNDARIA|2"]').click();
     const grupos = await page.locator('#sesSecciones [data-grupo]').evaluateAll(botones=>botones.map(b=>b.dataset.grupo));
-    assert.deepEqual(grupos,['SECUNDARIA|2|A','SECUNDARIA|2|B']);
+    assert.deepEqual(grupos,['SECUNDARIA|2|A','SECUNDARIA|2|B','SECUNDARIA|2|ÚNICA']);
     await page.locator('#sesSecciones [data-grupo="SECUNDARIA|2|A"]').click();
     await page.selectOption('#sesVigencia','personalizada');
     await page.fill('#sesDuracion','90');
@@ -124,6 +124,13 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     await sinCodigo.getByText('Validar sesión para SALIDA', {exact:true}).waitFor();
     await sinCodigo.close();
 
+    await page.selectOption('#sesEtapa','SALIDA');
+    await page.click('#sesTodosGrados');
+    assert.deepEqual(await page.locator('#sesGrados [aria-pressed="true"]').evaluateAll(b=>b.map(x=>x.dataset.grupo)),
+      ['SECUNDARIA|1','SECUNDARIA|2','SECUNDARIA|3','SECUNDARIA|4','SECUNDARIA|5']);
+    await page.click('#sesTodasSecciones');
+    assert.deepEqual(await page.locator('#sesSecciones [aria-pressed="true"]').evaluateAll(b=>b.map(x=>x.dataset.grupo)),
+      [1,2,3,4,5].flatMap(g=>['A','B','ÚNICA'].map(s=>'SECUNDARIA|'+g+'|'+s)));
     await page.selectOption('#sesEtapa', '*');
     await page.selectOption('#sesNivel','*');
     await page.selectOption('#sesVigencia','240');

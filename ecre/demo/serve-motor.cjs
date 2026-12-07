@@ -46,16 +46,55 @@ function conectarDemo() {
   } } };
 }
 
+function ampliarMuestra(ctx, adminToken, anio) {
+  const config = ctx.motor.motorEvaluaciones({ adminToken, accion: 'leer' });
+  if (!config.ok) throw new Error('No se pudo leer la configuración ficticia.');
+  const padron = ctx.libro.getSheetByName('PADRON');
+  const evaluaciones = ctx.libro.getSheetByName('EVALUACIONES');
+  const existentes = new Map(evaluaciones._matriz.slice(1).map((fila, i) => [
+    [fila[1], fila[2], fila[3], fila[4], fila[6]].join('|'), i + 2
+  ]));
+  const etapas = config.etapas.filter(e => e.activa !== false);
+  for (const [nivel, estructura] of Object.entries(config.niveles)) {
+    const areas = config.areas.filter(a => a.activo !== false && a.niveles.includes(nivel));
+    for (const { grado, secciones } of estructura.grados) {
+      for (const seccion of secciones) {
+        const filas = padron._matriz.slice(1).filter(f =>
+          f[9] === anio && f[4] === nivel && f[5] === String(grado) && f[6] === seccion);
+        const activos = filas.filter(f => f[8] === 'ACTIVO' || f[8] === 'MATRICULADO').length;
+        const ultimoOrden = Math.max(0, ...filas.map(f => Number(f[7]) || 0));
+        for (let n = 1; n <= 3 - activos; n++) {
+          const id = ['DEMO', nivel, grado, seccion, n].join('-');
+          padron.appendRow(['EST-' + id, 'COD-' + id, 'FICTICIO ' + seccion, 'Estudiante ' + (ultimoOrden + n),
+            nivel, String(grado), seccion, ultimoOrden + n, 'ACTIVO', anio, '']);
+        }
+      }
+      for (const etapa of etapas) {
+        for (const area of areas) {
+          const clave = [anio, etapa.codigo, nivel, grado, area.codigo].join('|');
+          const fila = existentes.get(clave);
+          if (fila) {
+            evaluaciones.getRange(fila, 6).setValue(secciones.join(','));
+            evaluaciones.getRange(fila, 12).setValue('HABILITADA');
+          } else {
+            const id = ['EV', anio, etapa.codigo.slice(0, 3), nivel[0] + grado, area.codigo].join('-');
+            const preguntas = config.plantillas[area.codigo]?.[0]?.[2] || 10;
+            evaluaciones.appendRow([id, anio, etapa.codigo, nivel, String(grado), secciones.join(','),
+              area.codigo, area.nombre, preguntas, config.alternativasDefecto.join(','), 'SI', 'HABILITADA', 'Muestra ficticia', '']);
+          }
+        }
+      }
+    }
+  }
+  const preparado = ctx.motor.prepararBloquesIniciales({ adminToken, anioLectivo: anio });
+  if (!preparado.ok) throw new Error('No se pudieron preparar los instrumentos ficticios.');
+}
+
 function crearVistaPrevia() {
   const ctx = crearEntornoAppsScriptSintetico({ ahoraInicialMs: Date.now() });
   const { adminToken } = sembrarBaseFicticiaCompleta(ctx, CLAVE_DEMO);
   ctx.motor.guardarConfiguracionAnio({ adminToken, anioLectivo: '2026' });
-  const hoja = ctx.libro.getSheetByName('EVALUACIONES');
-  const proceso = hoja._matriz.findIndex(fila => fila[0] === 'EV-2026-PRO-S2-MAT');
-  hoja.getRange(proceso + 1, 12).setValue('HABILITADA');
-  hoja.appendRow(['EV-2026-SAL-S2-COM','2026','SALIDA','SECUNDARIA','2','A,B','COM','Comunicación',
-    18,'A,B,C,D','SI','HABILITADA','Muestra ficticia de Salida','']);
-  ctx.motor.prepararBloquesIniciales({ adminToken, anioLectivo: '2026' });
+  ampliarMuestra(ctx, adminToken, '2026');
   const bridge = "<script>(" + conectarDemo.toString() + ")();</script>";
   const servidor = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');

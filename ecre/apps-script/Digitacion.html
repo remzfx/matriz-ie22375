@@ -1024,7 +1024,7 @@
           return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: estado.nivel, areaCodigo:estado.areaCodigo, grado: g.grado }).length > 0;
         }).map(function (g) {
           return { value: g.grado, label: g.etiqueta };
-        });
+        }).sort(function(a,b){return Number(a.value)-Number(b.value);});
         var gradoPrev = (prefOverrides && prefOverrides.grado) || (conservarAulaSiPosible ? estado.grado : '');
         estado.grado = llenarSelect(qs('selGrado'), gradosDisp, gradoPrev);
 
@@ -1033,7 +1033,7 @@
           return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: estado.nivel, areaCodigo:estado.areaCodigo, grado: estado.grado, seccion: sec }).length > 0;
         }).map(function (sec) {
           return { value: sec, label: sec === 'ÚNICA' ? 'Sección Única' : ('Sección ' + sec) };
-        });
+        }).sort(function(a,b){return a.value.localeCompare(b.value,'es-PE');});
         var secPrev = (prefOverrides && prefOverrides.seccion) || (conservarAulaSiPosible ? estado.seccion : '');
         estado.seccion = llenarSelect(qs('selSeccion'), seccionesDisp, secPrev);
 
