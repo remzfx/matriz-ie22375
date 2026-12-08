@@ -318,10 +318,11 @@
         if (resumen[r.ETAPA]) resumen[r.ETAPA].registros++;
       });
       var sesionesAbiertas = db.SESIONES.filter(function (s) {
-        return String(s.ANIO_LECTIVO) === anio && s.ESTADO === 'ABIERTA' && Date.now() < Date.parse(s.EXPIRA_EN);
+        return s.ESTADO === 'ABIERTA' && Date.now() < Date.parse(s.EXPIRA_EN);
       }).map(function (s) {
         return {
           sesionId: s.SESION_ID,
+          anioLectivo:String(s.ANIO_LECTIVO),
           codigoPrefijo: s.CODIGO_PREFIJO,
           etapasPermitidas: s.ETAPAS_PERMITIDAS,
           nivelesPermitidos: s.NIVELES_PERMITIDOS,
@@ -348,13 +349,19 @@
         etapas: JSON.parse(cfg.ETAPAS_HABILITADAS || '[]'),
         niveles: JSON.parse(cfg.NIVELES_ESTRUCTURA || '{}'),
         areasCatalogo: JSON.parse(cfg.AREAS_CATALOGO || '[]'),
+        instrumentosJornada: Array.from(new Set(db.EVALUACIONES.map(ev=>String(ev.ANIO_LECTIVO)))).flatMap(function(year){
+          return opcionesJornadaDemo(db,year).flatMap(function(g){return bloquesDemo(g.ev,db).map(function(b){
+            return {anioLectivo:year,etapa:g.etapa,nivel:g.ev.NIVEL,grado:g.ev.GRADO,secciones:[g.sec],
+              areaCodigo:g.ev.AREA_CODIGO,areaNombre:g.ev.AREA_NOMBRE,bloqueId:b.bloqueId,bloqueNombre:b.nombre,preguntas:b.cantidadPreguntas};
+          });});
+        }),
         gruposJornada: opcionesJornadaDemo(db,anio).map(function(g){return {etapa:g.etapa,grupo:g.grupo};}),
         resumenEtapas: resumen,
         totales: {
           estudiantesActivos: db.PADRON.filter(function (st) { return String(st.ANIO_LECTIVO) === anio; }).length,
           evaluacionesAnio: evalsAnio.length,
           respuestasRegistradas: respsAnio.length,
-          sesionesAbiertas: sesionesAbiertas.length
+          sesionesAbiertas: sesionesAbiertas.filter(s=>s.anioLectivo===anio).length
         },
         sesionesActivas: sesionesAbiertas,
         actor: 'ADMIN_DEMO',
@@ -406,7 +413,12 @@
       var anio = String((p && p.anioLectivo) || cfg.ANIO_LECTIVO || '2026');
       var dur=Number(p.duracionMin == null ? 120 : p.duracionMin);
       if (!Number.isInteger(dur) || dur<10 || dur>720) return {ok:false,codigo:'VIGENCIA_INVALIDA'};
+      var fijo=p.areaCodigo && p.bloqueId ? {areaCodigo:p.areaCodigo,bloqueId:p.bloqueId,
+        etapa:p.etapasPermitidas,nivel:p.nivelesPermitidos} : null;
+      if (!fijo) return {ok:false,codigo:'INSTRUMENTO_REQUERIDO',mensaje:'Seleccione un área y un bloque.'};
       var disponibles=opcionesJornadaDemo(db,anio).filter(function(g){
+        if (fijo && (g.etapa!==fijo.etapa || g.ev.NIVEL!==fijo.nivel || g.ev.AREA_CODIGO!==fijo.areaCodigo ||
+            !bloquesDemo(g.ev,db).some(b=>b.bloqueId===fijo.bloqueId))) return false;
         return permitido(listaAlcance(p.etapasPermitidas),g.etapa) && permitido(listaAlcance(p.nivelesPermitidos),g.ev.NIVEL);
       });
       if (!Array.isArray(p.grupos) || !p.grupos.length ||
@@ -431,7 +443,7 @@
         NIVELES_PERMITIDOS: String(p.nivelesPermitidos || '*').toUpperCase(),
         GRADOS_PERMITIDOS: String(p.gradosPermitidos || '*').toUpperCase(),
         SECCIONES_PERMITIDAS: String(p.seccionesPermitidas || '*').toUpperCase(),
-        EVALUACIONES_PERMITIDAS: '*', GRUPOS:p.grupos, POR_EVALUACION:porEvaluacion,
+        EVALUACIONES_PERMITIDAS: '*', GRUPOS:p.grupos, POR_EVALUACION:porEvaluacion, FIJO:fijo,
         DESCRIPCION_AULA: p.descripcionAula || 'Aula de Innovación Pedagógica',
         ESTADO: 'ABIERTA',
         CREADA_EN: isoDemo(creada),
@@ -450,6 +462,15 @@
         etapasPermitidas: Array.from(etapas).join(','),
         expiraEn: isoDemo(expira)
       };
+    },
+
+    ecreConciliarEnvio: function(p) {
+      if (!verificarAdminDemo(p && p.adminToken)) return {ok:false,codigo:'ADMIN_NO_AUTORIZADO',mensaje:'No autorizado.'};
+      var db=leerBaseDemo(), ses=db.SESIONES.find(s=>s.SESION_ID===p.sesionId);
+      if (!ses) return {ok:false,mensaje:'No se encontró la jornada.'};
+      if (ses.ESTADO==='ABIERTA' && Date.parse(ses.EXPIRA_EN)>Date.now()) return {ok:false,mensaje:'La jornada sigue activa.'};
+      var r=db.RESPUESTAS.find(r=>r.SESION_ID===p.sesionId && r.SOLICITUD_ID===p.solicitudId && r.ESTADO_REGISTRO==='REGISTRADO');
+      return r ? {ok:true,encontrado:true,registroId:r.REGISTRO_ID,fechaHoraServidor:r.FECHA_HORA_SERVIDOR} : {ok:true,encontrado:false};
     },
 
     ecreCerrarSesionDigitacion: function (p) {
@@ -501,7 +522,7 @@
           permitido(nivelesSes, ev.NIVEL) &&
           permitido(gradosSes, ev.GRADO) && (!ses.POR_EVALUACION || Object.hasOwn(ses.POR_EVALUACION,ev.EVALUACION_ID));
       }).map(function (ev) {
-        var bloques = bloquesDemo(ev,db);
+        var bloques = bloquesDemo(ev,db).filter(b=>!ses.FIJO || b.bloqueId===ses.FIJO.bloqueId);
         return {
           evaluacionId: ev.EVALUACION_ID,
           anioLectivo: ev.ANIO_LECTIVO,
@@ -530,7 +551,7 @@
           sesionId: ses.SESION_ID,
           descripcionAula: ses.DESCRIPCION_AULA,
           expiraEn: ses.EXPIRA_EN,
-          anioLectivo: ses.ANIO_LECTIVO
+          anioLectivo: ses.ANIO_LECTIVO, contextoFijo:ses.FIJO || null
         },
         etapas: etapas,
         niveles: niveles,
@@ -611,6 +632,10 @@
       var ev = db.EVALUACIONES.find(function (x) { return x.EVALUACION_ID === p.evaluacionId && x.ESTADO === 'HABILITADA'; });
       if (!ev) return { ok: false, codigo: 'EVALUACION_NO_HABILITADA', mensaje: 'La evaluación seleccionada no está habilitada.' };
 
+      var seccion = String(p.seccion || '').toUpperCase() === 'UNICA' ? 'ÚNICA' : String(p.seccion || '').toUpperCase();
+      if (ses.FIJO && (p.bloqueId!==ses.FIJO.bloqueId || p.areaCodigo!==ses.FIJO.areaCodigo ||
+          p.etapa!==ses.FIJO.etapa || p.nivel!==ses.FIJO.nivel || String(ev.GRADO)!==String(p.grado)))
+        return {ok:false,codigo:'BLOQUE_NO_AUTORIZADO'};
       if (ses.POR_EVALUACION && (ses.POR_EVALUACION[ev.EVALUACION_ID] || []).indexOf(seccion)<0)
         return {ok:false,codigo:'ALCANCE_NO_AUTORIZADO'};
       var bloque=bloquesDemo(ev,db).find(function(b){return b.bloqueId===(p.bloqueId||'GENERAL');});
@@ -630,7 +655,6 @@
         else return { ok: false, codigo: 'ALTERNATIVA_INVALIDA', mensaje: 'Alternativa inválida en pregunta ' + (i + 1) };
       }
 
-      var seccion = String(p.seccion || '').toUpperCase() === 'UNICA' ? 'ÚNICA' : String(p.seccion || '').toUpperCase();
       var est = db.PADRON.find(function (x) {
         return x.ESTUDIANTE_ID === p.estudianteId && x.NIVEL === p.nivel && String(x.GRADO) === String(p.grado) && x.SECCION === seccion;
       });

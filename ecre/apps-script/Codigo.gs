@@ -744,6 +744,10 @@ function crearMotorEcre_(customEnv) {
       });
       if (seccionesEv.length === 0) continue;
       var bloques = bloquesPara_(ev, filasBloques);
+      if (ses.jornada && ses.jornada.fijo) {
+        var alcanceBloque = ses.jornada.fijo;
+        bloques = bloques.filter(function(b){return b.bloqueId===alcanceBloque.bloqueId && b.revision===alcanceBloque.revisiones[ev.EVALUACION_ID];});
+      }
       if (!bloques.length) continue;
       var cant = bloques[0].cantidadPreguntas;
       var evNivel = claveNorm_(ev.NIVEL);
@@ -798,7 +802,9 @@ function crearMotorEcre_(customEnv) {
         sesionId: ses.sesionId,
         descripcionAula: ses.descripcionAula,
         expiraEn: ses.expiraEn,
-        anioLectivo: ses.anioLectivo
+        anioLectivo: ses.anioLectivo,
+        contextoFijo: ses.jornada && ses.jornada.fijo ? {etapa:ses.etapas[0],nivel:ses.niveles[0],
+          areaCodigo:ses.jornada.fijo.areaCodigo,bloqueId:ses.jornada.fijo.bloqueId} : null
       },
       etapas: etapasCfg,
       niveles: nivelesFiltrados,
@@ -990,6 +996,11 @@ function crearMotorEcre_(customEnv) {
     var hojaRespuestas=libro.getSheetByName('RESPUESTAS');
     if (!hojaBloques || !hojaRespuestas || JSON.stringify(hojaRespuestas.getRange(1,1,1,25).getValues()[0]) !== JSON.stringify(ECRE_ESQUEMA_.HOJAS.RESPUESTAS))
       return {ok:false,codigo:'ESQUEMA_PENDIENTE',mensaje:'Verifique los encabezados del esquema multibloque.'};
+    var fijo = ses.jornada && ses.jornada.fijo;
+    if (fijo && !/^PC-(0[1-9]|[1-3][0-9]|40)$/.test(estacion))
+      return {ok:false,codigo:'ESTACION_INVALIDA',mensaje:'Seleccione una estación de PC-01 a PC-40.'};
+    if (fijo && (String(payload.anioLectivo || '')!==ses.anioLectivo || payload.bloqueId!==fijo.bloqueId || payload.bloqueRevision!==fijo.revisiones[evaluacionId] || areaCodigo!==fijo.areaCodigo))
+      return {ok:false,codigo:'BLOQUE_NO_AUTORIZADO',mensaje:'El bloque no coincide con la jornada.'};
     if (soloConsulta) {
       var alumno = buscarEntidad_(libro,'PADRON','ESTUDIANTE_ID',estudianteId);
       if (!estudianteDeAula_(alumno,ses,nivel,grado,seccion)) return {ok:false,codigo:'ESTUDIANTE_INVALIDO'};
@@ -1419,12 +1430,12 @@ function crearMotorEcre_(customEnv) {
     var sesionesActivas = [];
     for (var s = 0; s < tablaSes.rows.length; s++) {
       var filaSes = tablaSes.rows[s];
-      if (String(filaSes.ANIO_LECTIVO).trim() !== anio) continue;
       if (claveNorm_(filaSes.ESTADO) !== 'ABIERTA') continue;
       var expMs = Date.parse(String(filaSes.EXPIRA_EN || ''));
       if (!expMs || ahoraMs >= expMs) continue;
       sesionesActivas.push({
         sesionId: String(filaSes.SESION_ID),
+        anioLectivo:String(filaSes.ANIO_LECTIVO).trim(),
         codigoPrefijo: String(filaSes.CODIGO_PREFIJO || ''),
         etapasPermitidas: String(filaSes.ETAPAS_PERMITIDAS || '*'),
         nivelesPermitidos: String(filaSes.NIVELES_PERMITIDOS || '*'),
@@ -1467,12 +1478,18 @@ function crearMotorEcre_(customEnv) {
         estudiantesActivos: estudiantesAnio,
         evaluacionesAnio: evaluacionesAnio.length,
         respuestasRegistradas: totalRespuestasAnio,
-        sesionesAbiertas: sesionesActivas.length
+        sesionesAbiertas: sesionesActivas.filter(function(s){return s.anioLectivo===anio;}).length
       },
       evaluaciones: evaluacionesAnio,
       gruposJornada: disponibles.flatMap(function(d){
         return d.secciones.map(function(sec){return {etapa:d.ev.ETAPA,grupo:[d.ev.NIVEL,d.ev.GRADO,sec].join('|')};});
       }).filter(function(d,i,arr){return arr.findIndex(function(a){return a.etapa===d.etapa && a.grupo===d.grupo;})===i;}),
+      instrumentosJornada: Array.from(new Set(paqueteCat.evaluaciones.map(function(ev){return String(ev.ANIO_LECTIVO).trim();}))).flatMap(function(otroAnio) {
+        return (otroAnio===anio ? disponibles : opcionesJornada_(ss,paqueteCat,otroAnio,tablaPad.rows)).flatMap(function(d) {
+          return d.bloques.map(function(b){return {anioLectivo:otroAnio,etapa:d.ev.ETAPA,nivel:d.ev.NIVEL,grado:d.ev.GRADO,secciones:d.secciones,
+            areaCodigo:d.ev.AREA_CODIGO,areaNombre:d.ev.AREA_NOMBRE,bloqueId:b.bloqueId,bloqueNombre:b.nombre,preguntas:b.cantidadPreguntas};});
+        });
+      }),
       sesionesActivas: sesionesActivas,
       actor: admin.actor,
       fechaHoraServidor: isoServidor_()
@@ -1807,9 +1824,10 @@ function crearMotorEcre_(customEnv) {
       var secciones = grado.secciones.map(seccionNorm_).filter(function(sec){
         return aulas.has([ev.NIVEL,ev.GRADO,sec].join('|')) && permiteEnLista_(autorizadas,sec);
       });
-      try { if (!secciones.length || !bloquesPara_(ev,bloques).length) return; }
+      var activos;
+      try { activos = bloquesPara_(ev,bloques); }
       catch (_) { return; } // Un instrumento incompleto no puede autorizar una jornada.
-      disponibles.push({ev:ev,secciones:secciones});
+      if (secciones.length && activos.length) disponibles.push({ev:ev,secciones:secciones,bloques:activos});
     });
     return disponibles;
   }
@@ -1821,7 +1839,7 @@ function crearMotorEcre_(customEnv) {
     return partes.every(function(p){return p && permitidos.has(p);}) ? Array.from(new Set(partes)) : null;
   }
 
-  function resolverJornada_(ss, paquete, anio, p) {
+  function resolverJornada_(ss, paquete, anio, p, exigirFijo) {
     var cfg = paquete.cfg;
     var niveles = parseJsonSeguro_(cfg.NIVELES_ESTRUCTURA,{});
     var gradosInstitucion = new Set(), seccionesInstitucion = new Set();
@@ -1843,6 +1861,10 @@ function crearMotorEcre_(customEnv) {
         p.grupos.some(function(g){return typeof g!=='string';}) : p.gradosPermitidos == null || p.seccionesPermitidas == null))
       return {ok:false,codigo:'ALCANCE_INVALIDO',mensaje:'Seleccione grados y secciones válidos de la jornada.'};
 
+    var solicitaFijo = exigirFijo || Object.prototype.hasOwnProperty.call(p,'areaCodigo') || Object.prototype.hasOwnProperty.call(p,'bloqueId');
+    if (solicitaFijo && (!p.areaCodigo || !p.bloqueId || filtros[0].length!==1 || filtros[0][0]==='*' || filtros[1].length!==1 || filtros[1][0]==='*'))
+      return {ok:false,codigo:'INSTRUMENTO_REQUERIDO',mensaje:'Seleccione una etapa, un nivel, un área y un bloque.'};
+    var fijo = solicitaFijo ? {areaCodigo:p.areaCodigo,bloqueId:p.bloqueId,revisiones:Object.create(null)} : null;
     var elegidos = usaGrupos ? new Set(p.grupos) : null;
     var grupos = new Set(), gruposPorEvaluacion = Object.create(null), instrumentos = Object.create(null), etapas = new Set();
     opcionesJornada_(ss,paquete,anio,leerTabla_(ss.getSheetByName('PADRON')).rows).forEach(function(d){
@@ -1854,11 +1876,21 @@ function crearMotorEcre_(customEnv) {
         return permiteEnLista_(filtros[3],sec) && (!elegidos || elegidos.has(grupo));
       });
       if (!compatibles.length) return;
+      if (fijo) {
+        var bloque = ev.AREA_CODIGO===fijo.areaCodigo && d.bloques.find(function(b){return b.bloqueId===fijo.bloqueId;});
+        if (!bloque) return;
+        fijo.revisiones[ev.EVALUACION_ID] = bloque.revision;
+      }
       gruposPorEvaluacion[ev.EVALUACION_ID] = compatibles;
-      compatibles.forEach(function(sec){grupos.add([ev.NIVEL,ev.GRADO,sec].join('|'));});
+      compatibles.forEach(function(sec){
+        var grupo=[ev.NIVEL,ev.GRADO,sec].join('|');
+        if (fijo && grupos.has(grupo)) fijo.ambiguo=true;
+        grupos.add(grupo);
+      });
       if (ev.INSTRUMENTO_JSON) instrumentos[ev.EVALUACION_ID] = marcaInstrumento_(ev);
       etapas.add(ev.ETAPA);
     });
+    if (fijo && fijo.ambiguo) return {ok:false,codigo:'INSTRUMENTO_AMBIGUO',mensaje:'Revise los instrumentos superpuestos antes de iniciar.'};
     if (elegidos && Array.from(elegidos).some(function(g){return !grupos.has(g);}))
       return {ok:false,codigo:'GRUPOS_NO_DISPONIBLES',mensaje:'Uno o más grupos no tienen una evaluación disponible para esta jornada.'};
     if (!grupos.size) return {ok:false,codigo:'JORNADA_SIN_EVALUACIONES',mensaje:'No hay evaluaciones habilitadas para los grupos solicitados.'};
@@ -1869,10 +1901,10 @@ function crearMotorEcre_(customEnv) {
       niveles:Array.from(new Set(partes.map(function(g){return g[0];}))).join(','),
       grados:Array.from(new Set(partes.map(function(g){return g[1];}))).join(','),
       secciones:Array.from(new Set(partes.map(function(g){return g[2];}))).join(','),
-      evaluaciones:filtros[4].join(','),instrumentos:instrumentos,gruposPorEvaluacion:gruposPorEvaluacion};
+      evaluaciones:filtros[4].join(','),instrumentos:instrumentos,gruposPorEvaluacion:gruposPorEvaluacion,fijo:fijo};
   }
 
-  function crearSesionDigitacion_(payload) {
+  function crearSesionDigitacion_(payload, exigirFijo) {
     var admin = exigirAdmin_(payload);
     var lock = env_().LockService.getScriptLock();
     if (!lock.tryLock(LOCK_WAIT_ADMIN_MS)) {
@@ -1886,7 +1918,7 @@ function crearMotorEcre_(customEnv) {
       var duracionMin = Number(payload.duracionMin == null ? (cfg.SESION_DURACION_MIN || 120) : payload.duracionMin);
       if (!Number.isInteger(duracionMin) || duracionMin<10 || duracionMin>720)
         return {ok:false,codigo:'VIGENCIA_INVALIDA',mensaje:'Indique una vigencia de 10 a 720 minutos.'};
-      var alcance = resolverJornada_(ss,obtenerCatalogoOptimizado_(ss,true),anio,payload);
+      var alcance = resolverJornada_(ss,obtenerCatalogoOptimizado_(ss,true),anio,payload,exigirFijo);
       if (!alcance.ok) return alcance;
       var etapas=alcance.etapas, niveles=alcance.niveles, grados=alcance.grados, secciones=alcance.secciones, evaluaciones=alcance.evaluaciones;
       var descripcion = textoLimpio_(payload.descripcionAula || 'Aula de Innovación Pedagógica', 120);
@@ -1908,7 +1940,7 @@ function crearMotorEcre_(customEnv) {
       var expiraEn = isoServidor_(new Date(ahoraFecha.getTime() + duracionMin * 60 * 1000));
 
       var shSes = ss.getSheetByName('SESIONES');
-      alcance.instrumentos.__jornada = {grupos:alcance.grupos,porEvaluacion:alcance.gruposPorEvaluacion};
+      alcance.instrumentos.__jornada = {grupos:alcance.grupos,porEvaluacion:alcance.gruposPorEvaluacion,fijo:alcance.fijo};
       var pins = JSON.stringify(alcance.instrumentos);
       if (pins.length > 45000) return {ok:false,codigo:'ALCANCE_EXTENSO',mensaje:'Limite la sesión a menos instrumentos.'};
       var columnasSesion = shSes.getRange(1,1,1,shSes.getLastColumn()).getValues()[0];
@@ -1942,6 +1974,35 @@ function crearMotorEcre_(customEnv) {
     } finally {
       try { lock.releaseLock(); } catch (_) {}
     }
+  }
+
+  function conciliarEnvio_(p) {
+    exigirAdmin_(p);
+    var id = String(p.sesionId || ''), solicitud = String(p.solicitudId || '');
+    if (!/^SES-[A-Z0-9]+$/.test(id) || !/^[A-Za-z0-9_-]{8,80}$/.test(solicitud))
+      return {ok:false,codigo:'REFERENCIA_INVALIDA',mensaje:'Revise las referencias de la jornada y el envío.'};
+    var lock=env_().LockService.getScriptLock();
+    if (!lock.tryLock(LOCK_WAIT_ADMIN_MS)) return {ok:false,codigo:'SERVIDOR_OCUPADO',mensaje:'Vuelva a consultar en unos segundos.'};
+    try {
+      var ss=abrirLibro_();
+      var sesion=buscarEntidad_(ss,'SESIONES','SESION_ID',id);
+      if (!sesion) return {ok:false,codigo:'SESION_INVALIDA',mensaje:'No se encontró la jornada.'};
+      if (claveNorm_(sesion.ESTADO)==='ABIERTA' && Date.parse(sesion.EXPIRA_EN)>ahora_().getTime())
+        return {ok:false,codigo:'JORNADA_ABIERTA',mensaje:'La jornada sigue activa. Use la verificación desde el formulario.'};
+      var hoja=ss.getSheetByName('RESPUESTAS');
+      var filas=filasCoincidentes_(hoja,hoja.getLastRow(),2,solicitud);
+      var f=filas[0];
+      if (!f) return {ok:true,encontrado:false,estado:'NO_REGISTRADO'};
+      var respuestas=f && parseJsonSeguro_(f[16],null);
+      var evalFila=f && buscarEntidad_(ss,'EVALUACIONES','EVALUACION_ID',String(f[2]));
+      var bloque=f && parseJsonSeguro_(f[24],null);
+      var recibo=filas.length===1 && f[17]===id && evalFila && Array.isArray(respuestas) &&
+        verificarRecibo_(hoja,{sesionId:id},bloque ? {bloqueId:bloque.bloqueId,bloqueVersion:bloque.version,bloqueRevision:bloque.revision} : {},
+          solicitud,String(f[2]),String(f[10]),String(f[7]),respuestas,evalFila);
+      if (!recibo || !recibo.ok || !recibo.encontrado || !recibo.registroId || !Number.isFinite(Date.parse(recibo.fechaHoraServidor)))
+        return {ok:false,codigo:'REVISION_REQUERIDA',mensaje:'El envío requiere revisión administrativa.'};
+      return {ok:true,encontrado:true,estado:'REGISTRADO',registroId:recibo.registroId,fechaHoraServidor:recibo.fechaHoraServidor};
+    } finally { lock.releaseLock(); }
   }
 
   function cerrarSesionDigitacion_(payload) {
@@ -2049,7 +2110,8 @@ function crearMotorEcre_(customEnv) {
     motorEvaluaciones: function (p) { return ejecutarSeguro_(function () { return motorEvaluaciones_(p); }); },
     prepararBloquesIniciales: function (p) { return ejecutarSeguro_(function () { return prepararBloquesIniciales_(p); }); },
     guardarConfiguracionAnio: function (p) { return ejecutarSeguro_(function () { return guardarConfiguracionAnio_(p); }); },
-    crearSesionDigitacion: function (p) { return ejecutarSeguro_(function () { return crearSesionDigitacion_(p); }); },
+    crearSesionDigitacion: function (p, exigirFijo) { return ejecutarSeguro_(function () { return crearSesionDigitacion_(p, exigirFijo); }); },
+    conciliarEnvio: function (p) { return ejecutarSeguro_(function () { return conciliarEnvio_(p); }); },
     cerrarSesionDigitacion: function (p) { return ejecutarSeguro_(function () { return cerrarSesionDigitacion_(p); }); },
     validarSesionDigitacion: function (p) { return ejecutarSeguro_(function () { return validarSesionDigitacion_(p); }); },
     listarEstudiantesDigitacion: function (p) { return ejecutarSeguro_(function () { return listarEstudiantesDigitacion_(p); }); },
@@ -2074,7 +2136,8 @@ function ecreInicializarBase(payload) { return motorEcre_().inicializarBase(payl
 function ecreMotorEvaluaciones(payload) { return motorEcre_().motorEvaluaciones(payload); }
 function ecrePrepararBloquesIniciales(payload) { return motorEcre_().prepararBloquesIniciales(payload); }
 function ecreGuardarConfiguracionAnio(payload) { return motorEcre_().guardarConfiguracionAnio(payload); }
-function ecreCrearSesionDigitacion(payload) { return motorEcre_().crearSesionDigitacion(payload); }
+function ecreCrearSesionDigitacion(payload) { return motorEcre_().crearSesionDigitacion(payload,true); }
+function ecreConciliarEnvio(payload) { return motorEcre_().conciliarEnvio(payload); }
 function ecreCerrarSesionDigitacion(payload) { return motorEcre_().cerrarSesionDigitacion(payload); }
 function ecreSincronizarMenu(payload) { return motorEcre_().obtenerEstadoMenu(payload); }
 function ecreValidarSesionDigitacion(payload) { return motorEcre_().validarSesionDigitacion(payload); }

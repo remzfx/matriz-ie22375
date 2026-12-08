@@ -705,17 +705,20 @@
               <option value="ENTRADA">ENTRADA — Diagnóstica</option>
               <option value="PROCESO">PROCESO — Seguimiento</option>
               <option value="SALIDA">SALIDA — Evaluación final</option>
-              <option value="*">Todas las etapas habilitadas</option>
             </select>
           </div>
           <div class="field">
             <label for="sesNivel">Nivel permitido</label>
             <select id="sesNivel">
-              <option value="*">Primaria y Secundaria</option>
               <option value="PRIMARIA">Solo Primaria</option>
               <option value="SECUNDARIA">Solo Secundaria</option>
             </select>
           </div>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="sesAnio">Año escolar</label><input id="sesAnio" type="number" min="2020" max="2100" required></div>
+            <div class="field"><label for="sesArea">Área curricular</label><select id="sesArea"></select></div>
+            <div class="field"><label for="sesBloque">Bloque o cuadernillo</label><select id="sesBloque"></select></div>
           </div>
           <fieldset>
             <legend>Grados</legend>
@@ -745,6 +748,15 @@
           <button id="btnCrearSesion" type="submit" class="btn btn-primary" disabled>Iniciar jornada</button>
         </form>
 
+        <details>
+          <summary>Conciliar un envío de una jornada cerrada o vencida</summary>
+          <form id="formConciliar" class="form-grid">
+            <div class="field"><label for="conciliarSesion">Identificador de jornada</label><input id="conciliarSesion" required autocomplete="off"></div>
+            <div class="field"><label for="conciliarSolicitud">Referencia del envío</label><input id="conciliarSolicitud" required autocomplete="off"></div>
+            <button type="submit" class="btn btn-outline">Consultar confirmación</button>
+            <p id="resultadoConciliar" role="status"></p>
+          </form>
+        </details>
         <div id="cajaNuevoToken" class="token-result" role="region" aria-live="polite">
           <strong>Jornada iniciada. Código para ingreso manual</strong><br>
           <span id="textoNuevoToken" class="token-code"></span>
@@ -754,7 +766,7 @@
           </div>
         </div>
 
-        <h4 style="margin:20px 0 6px;font-size:0.96rem;">Jornadas activas del año</h4>
+        <h4 style="margin:20px 0 6px;font-size:0.96rem;">Jornadas activas</h4>
         <div class="jornadas-lista"><table class="sessions-table" aria-label="Sesiones de digitación activas">
           <thead>
             <tr>
@@ -849,13 +861,46 @@
         return dia + ' — ' + hora;
       }
 
+      function instrumentosJornada() {
+        return ((ultimoEstado && ultimoEstado.instrumentosJornada) || []).filter(function(i){
+          return String(i.anioLectivo || ultimoEstado.institucion.anioLectivo)===qs('sesAnio').value &&
+            i.etapa===qs('sesEtapa').value && i.nivel===qs('sesNivel').value;
+        });
+      }
+
+      function llenarOpcionJornada(id, filas, codigo, nombre) {
+        var select=qs(id), previo=select.value, opciones=new Map();
+        filas.forEach(function(i){opciones.set(i[codigo],i[nombre]);});
+        select.textContent='';
+        opciones.forEach(function(etiqueta,valor){
+          var opcion=document.createElement('option');
+          opcion.value=valor; opcion.textContent=etiqueta;
+          select.appendChild(opcion);
+        });
+        select.value=opciones.has(previo) ? previo : (opciones.keys().next().value || '');
+        select.disabled=!opciones.size;
+      }
+
+      function actualizarInstrumentosJornada() {
+        var instrumentos=instrumentosJornada();
+        llenarOpcionJornada('sesArea',instrumentos,'areaCodigo','areaNombre');
+        llenarOpcionJornada('sesBloque',instrumentos.filter(function(i){
+          return i.areaCodigo===qs('sesArea').value;
+        }),'bloqueId','bloqueNombre');
+      }
+
+      function instrumentosSeleccionados() {
+        return instrumentosJornada().filter(function(i){
+          return i.areaCodigo===qs('sesArea').value && i.bloqueId===qs('sesBloque').value;
+        });
+      }
+
       function gruposDisponibles() {
-        var etapa = qs('sesEtapa').value, nivel = qs('sesNivel').value;
-        return Array.from(new Set(((ultimoEstado && ultimoEstado.gruposJornada) || []).filter(function(g){
-          return (etapa==='*' || g.etapa===etapa) && (nivel==='*' || g.grupo.split('|')[0]===nivel);
-        }).map(function(g){return g.grupo;}))).sort(function(a,b) {
+        return Array.from(new Set(instrumentosSeleccionados().flatMap(function(i){
+          return i.secciones.map(function(s){return [i.nivel,i.grado,s].join('|');});
+        }))).sort(function(a,b) {
           var x=a.split('|'), y=b.split('|');
-          return x[0].localeCompare(y[0],'es-PE') || Number(x[1])-Number(y[1]) || x[2].localeCompare(y[2],'es-PE');
+          return Number(x[1])-Number(y[1]) || x[2].localeCompare(y[2],'es-PE');
         });
       }
 
@@ -906,15 +951,21 @@
         });
         qs('sesCampoDuracion').classList.toggle('hidden',qs('sesVigencia').value!=='personalizada');
         var minutos=minutosJornada(), vigenciaOk=Number.isInteger(minutos) && minutos>=10 && minutos<=720;
+        var seleccion=Array.from(seleccionJornada);
+        var preguntas=Array.from(new Set(instrumentosSeleccionados().filter(function(i){
+          return !seleccion.length || i.secciones.some(function(sec){return seleccionJornada.has([i.nivel,i.grado,sec].join('|'));});
+        }).sort(function(a,b){return Number(a.grado)-Number(b.grado);}).map(function(i){
+          return i.grado+'.°: '+i.preguntas+' preguntas';
+        }))).join(' · ');
         qs('sesResumen').textContent = !grupos.length ? 'No hay grupos con evaluaciones habilitadas para esta selección.' :
-          !seleccionJornada.size ? 'Seleccione los grados y las secciones para revisar la jornada.' :
-          ((ultimoEstado.institucion || {}).anioLectivo || '')+' · '+(qs('sesEtapa').value==='*'?'Etapas habilitadas':qs('sesEtapa').value)+
-          ' · '+Array.from(seleccionJornada).map(etiquetaGrupo).join(', ')+' · '+(vigenciaOk?minutos+' minutos':'Vigencia de 10 a 720 minutos requerida');
+          [qs('sesAnio').value,qs('sesEtapa').value,preguntas,
+            seleccion.length ? seleccion.map(etiquetaGrupo).join(', ') : 'Seleccione grados y secciones',
+            vigenciaOk ? minutos+' minutos' : 'Vigencia de 10 a 720 minutos requerida'].join(' · ');
         qs('btnCrearSesion').disabled=creandoJornada || !seleccionJornada.size || !vigenciaOk;
       }
 
       function cambiarContextoJornada() {
-        gradosJornada.clear(); seleccionJornada.clear(); pintarJornada();
+        gradosJornada.clear(); seleccionJornada.clear(); actualizarInstrumentosJornada(); pintarJornada();
       }
 
       function jornadaDisponible(etapa) {
@@ -928,7 +979,7 @@
         var esDemo = params.get('demo') === '1';
         var base = esDemo ? ('Digitacion.html?demo=1') : (((ultimoEstado && ultimoEstado.urlWebApp) || window.location.pathname) + '?vista=digitacion');
         var hashParts = [];
-        if (tokenOpcional) hashParts.push('sesion=' + encodeURIComponent(tokenOpcional));
+        if (tokenOpcional) hashParts.push('sesion=' + encodeURIComponent(tokenOpcional), 'estacion=1');
         if (etapaOpcional && etapaOpcional !== '*') hashParts.push('etapa=' + encodeURIComponent(etapaOpcional));
         return base + (hashParts.length ? ('#' + hashParts.join('&')) : '');
       }
@@ -944,6 +995,8 @@
         qs('instTitulo').textContent = inst.titulo || 'ECRE';
         qs('instSubtitulo').textContent = inst.subtitulo || 'Evaluación Censal Regional de Estudiantes';
         qs('inputAnioLectivo').value = inst.anioLectivo || String(new Date().getFullYear());
+        if (!qs('sesAnio').value) qs('sesAnio').value = String(inst.anioLectivo || '');
+        actualizarInstrumentosJornada();
 
         var sesiones = res.sesionesActivas || [];
         var rEtapas = res.resumenEtapas || {};
@@ -953,7 +1006,8 @@
           qs('metricReg' + et).textContent = String(dato.registros || 0);
           qs('metricJor' + et).textContent = String(sesiones.filter(function(s){
             var etapas = s.etapasPermitidas.split(',');
-            return etapas.indexOf('*')>=0 || etapas.indexOf(et)>=0;
+            return (!s.anioLectivo || s.anioLectivo===String(inst.anioLectivo)) &&
+              (etapas.indexOf('*')>=0 || etapas.indexOf(et)>=0);
           }).length);
         });
 
@@ -981,7 +1035,7 @@
           var tdVacia = document.createElement('td');
           tdVacia.colSpan = 5;
           tdVacia.style.color = '#64748b';
-          tdVacia.textContent = 'No hay sesiones temporales de digitación abiertas para el año seleccionado.';
+          tdVacia.textContent = 'No hay jornadas de digitación abiertas.';
           trVacia.appendChild(tdVacia);
           tbody.appendChild(trVacia);
           return;
@@ -992,7 +1046,7 @@
           var cols = [
             s.sesionId,
             s.codigoPrefijo,
-            s.etapasPermitidas + ' · ' + (s.grupos && s.grupos.length ? s.grupos.map(etiquetaGrupo).join(', ') :
+            (s.anioLectivo ? s.anioLectivo+' · ' : '')+s.etapasPermitidas + ' · ' + (s.grupos && s.grupos.length ? s.grupos.map(etiquetaGrupo).join(', ') :
               s.nivelesPermitidos + ' · Grados: ' + s.gradosPermitidos + ' · Secciones: ' + s.seccionesPermitidas),
             mostrarFechaLima(s.expiraEn)
           ];
@@ -1378,6 +1432,25 @@
         }
       });
 
+      ['sesAnio','sesArea','sesBloque'].forEach(function(id){
+        qs(id).addEventListener('change',cambiarContextoJornada);
+      });
+
+      qs('formConciliar').addEventListener('submit',async function(ev){
+        ev.preventDefault();
+        var mensaje=qs('resultadoConciliar');
+        mensaje.textContent='Consultando…';
+        try {
+          var res=await llamarServidor('ecreConciliarEnvio',{
+            adminToken:adminToken,sesionId:qs('conciliarSesion').value.trim(),
+            solicitudId:qs('conciliarSolicitud').value.trim()
+          });
+          mensaje.textContent=!res || !res.ok ? (res && res.mensaje || 'Consulta inconclusa.') :
+            res.encontrado ? 'Envío confirmado · '+res.registroId+' · '+mostrarFechaLima(res.fechaHoraServidor) :
+              'No se encontró un envío confirmado para esta referencia.';
+        } catch (_) { mensaje.textContent='Consulta inconclusa. Las respuestas no han cambiado.'; }
+      });
+
       qs('sesEtapa').addEventListener('change',cambiarContextoJornada);
       qs('sesNivel').addEventListener('change',cambiarContextoJornada);
       qs('sesVigencia').addEventListener('change',pintarJornada);
@@ -1400,7 +1473,7 @@
         pintarJornada();
         informarEstado('Preparando la jornada…', 'warn');
         try {
-          var payload = {adminToken:adminToken,anioLectivo:ultimoEstado.institucion.anioLectivo,
+          var payload = {adminToken:adminToken,anioLectivo:qs('sesAnio').value,areaCodigo:qs('sesArea').value,bloqueId:qs('sesBloque').value,
             etapasPermitidas:qs('sesEtapa').value,nivelesPermitidos:qs('sesNivel').value,
             grupos:Array.from(seleccionJornada),duracionMin:minutosJornada(),descripcionAula:'Jornada ECRE del AIP'};
           var res = await llamarServidor('ecreCrearSesionDigitacion', payload);

@@ -433,9 +433,9 @@ test('4. Selección de evaluación, filtrado de estudiantes y cantidad variable 
   });
   await ui.estabilizar();
 
-  for (const id of ['inputEstacionInicial', 'selEstacion']) {
-    const opciones = Array.from(ui.documento.getElementById(id).options, opt => opt.value);
-    assert.deepEqual(opciones, Array.from({length:40}, (_, i) => 'PC-' + String(i+1).padStart(2,'0')).concat('DOCENTE-PIP'));
+  for (const id of ['inputEstacionInicial']) {
+    const opciones = Array.from(ui.documento.getElementById(id).options, opt => opt.value).filter(Boolean);
+    assert.deepEqual(opciones, Array.from({length:40}, (_, i) => 'PC-' + String(i+1).padStart(2,'0')));
   }
   const selNivel = ui.documento.getElementById('selNivel');
   const selGrado = ui.documento.getElementById('selGrado');
@@ -572,7 +572,7 @@ test('5. Digitación por teclado y mouse, diferencia pendiente vs blanco, correc
   assert.equal(selEst.value, '');
   assert.equal(ui.documento.getElementById('pillPendientes').textContent, 'Pendientes: 5');
   assert.match(ui.documento.getElementById('zonaExito').textContent, /almacenado correctamente/);
-  assert.equal(ui.documento.getElementById('chipContadorEstacion').textContent, 'Registrados hoy: 1');
+  assert.equal(ui.documento.getElementById('chipContadorEstacion').textContent, 'Bloques confirmados: 1');
 
   /* Procesar inmediatamente un segundo estudiante consecutivo en la misma estación */
   selEst.value = 'EST-FICT-S2A-02';
@@ -583,7 +583,7 @@ test('5. Digitación por teclado y mouse, diferencia pendiente vs blanco, correc
   await ui.estabilizar(10);
 
   assert.equal(shResp.getLastRow(), 3);
-  assert.equal(ui.documento.getElementById('chipContadorEstacion').textContent, 'Registrados hoy: 2');
+  assert.equal(ui.documento.getElementById('chipContadorEstacion').textContent, 'Bloques confirmados: 2');
 });
 
 test('6. Validación de datos, duplicados, reintentos idempotentes, errores de almacenamiento y sesión cerrada/expirada', async () => {
@@ -787,7 +787,7 @@ test('8. Accesibilidad, diseño responsive, objetivos táctiles >= 44 px y aisla
   assert.match(digHtml, /role="dialog"\s+aria-modal="true"/);
   assert.match(digHtml, /aria-live="polite"/);
   assert.match(digHtml, /aria-live="assertive"/);
-  for (const idControl of ['inputCodigoSesion', 'inputEstacionInicial', 'selEtapa', 'selNivel', 'selArea', 'selGrado', 'selSeccion', 'selEstacion', 'selEstudiante']) {
+  for (const idControl of ['inputCodigoSesion', 'inputEstacionInicial', 'selEtapa', 'selNivel', 'selArea', 'selGrado', 'selSeccion', 'selEstudiante']) {
     assert.match(digHtml, new RegExp(`for="${idControl}"`), `Falta <label for="${idControl}">`);
     assert.match(digHtml, new RegExp(`id="${idControl}"`), `Falta control id="${idControl}"`);
   }
@@ -1189,7 +1189,8 @@ test('Navegación ECRE: el menú solo adjunta un código que autoriza la etapa e
     await ui.estabilizar();
   }
   doc.getElementById('sesEtapa').value = 'ENTRADA';
-  doc.getElementById('sesNivel').value = '*';
+  doc.getElementById('sesNivel').value = 'SECUNDARIA';
+  doc.getElementById('sesNivel').dispatchEvent({type:'change'});
   doc.getElementById('sesVigencia').value = '120';
   doc.getElementById('sesTodosGrados').click();
   doc.getElementById('sesTodasSecciones').click();
@@ -1254,18 +1255,18 @@ test('Navegación ECRE: el borrador se aísla por etapa y solo se digita con est
   doc.dispatchKeydown('a');
   boton.dispatchEvent({type:'click'});
   assert.equal(el(doc,'pillMarcadas').textContent,'Alternativas: 0');
-  assert.equal(memoria.has(claveBase+':ENTRADA'),false);
+  assert.equal(memoria.has(claveBase+':ENTRADA:PC-01'),false);
   const alumno=el(doc,'selEstudiante');
   alumno.value=alumno.options[1].value;
   alumno.dispatchEvent({type:'change'});
   assert.equal(boton.disabled,false);
   doc.dispatchKeydown('a');
   assert.equal(el(doc,'pillMarcadas').textContent,'Alternativas: 1');
-  const anterior=memoria.get(claveBase+':ENTRADA');
+  const anterior=memoria.get(claveBase+':ENTRADA:PC-01');
   assert.ok(anterior);
   // Simula almacenamiento de la versión anterior y comprueba que sobreviva al abrir otra etapa.
   memoria.set(claveBase,anterior);
-  memoria.delete(claveBase+':ENTRADA');
+  memoria.delete(claveBase+':ENTRADA:PC-01');
   doc=await abrir('SALIDA');
   assert.equal(el(doc,'selEtapa').value,'SALIDA');
   assert.equal(el(doc,'pillMarcadas').textContent,'Alternativas: 0');
@@ -1273,7 +1274,7 @@ test('Navegación ECRE: el borrador se aísla por etapa y solo se digita con est
   otro.value=otro.options[1].value;
   otro.dispatchEvent({type:'change'});
   el(doc,'contenedorPreguntas').children[0].querySelector('.opt-letter').click();
-  assert.ok(memoria.has(claveBase+':SALIDA'));
+  assert.ok(memoria.has(claveBase+':SALIDA:PC-01'));
   assert.equal(memoria.get(claveBase),anterior);
   doc=await abrir('ENTRADA');
   assert.equal(el(doc,'selEtapa').value,'ENTRADA');
@@ -1348,8 +1349,9 @@ test('Demo ECRE: todos los grupos, etapas y áreas configuradas tienen alumnos e
   for (const grupo of configurados) {
     const [nivel,grado,seccion] = grupo.split('|');
     const r = ctx.motor.listarEstudiantesDigitacion({sesionToken,nivel,grado,seccion});
-    assert.equal(r.total,3);
-    assert.equal(new Set(r.estudiantes.map(e=>e.estudianteId)).size,3);
+    const esperados=grupo==='SECUNDARIA|2|A' ? 4 : 3;
+    assert.equal(r.total,esperados);
+    assert.equal(new Set(r.estudiantes.map(e=>e.estudianteId)).size,esperados);
     const areas = menu.areasCatalogo.filter(a=>a.activo!==false && a.niveles.includes(nivel)).map(a=>a.codigo);
     for (const etapa of etapas) {
       const instrumentos = lista.evaluaciones.filter(e=>e.nivel===nivel && e.grado===grado &&
@@ -1368,4 +1370,117 @@ test('Demo ECRE: todos los grupos, etapas y áreas configuradas tienen alumnos e
   assert.equal(crear(['SECUNDARIA|1|A'],'SALIDA').codigo,'GRUPOS_NO_DISPONIBLES');
   assert.equal(sesiones.getLastRow(),antes);
   assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),1);
+});
+
+
+test('Jornada con contexto fijo y conciliación posterior de solo lectura', () => {
+  const { ctx } = require('../ecre/demo/serve-motor.cjs').crearVistaPrevia();
+  const { CLAVE_DEMO } = require('../ecre/demo/serve-motor.cjs');
+  const { motor, libro } = ctx;
+  const {adminToken} = motor.autenticarAdmin({clave:CLAVE_DEMO});
+  const datos={adminToken,anioLectivo:'2026',etapasPermitidas:'SALIDA',nivelesPermitidos:'SECUNDARIA',
+    areaCodigo:'COM',bloqueId:'ESC',grupos:['SECUNDARIA|1|A','SECUNDARIA|2|B'],duracionMin:10};
+  const def=motor.obtenerEstadoMenu({adminToken}).instrumentosJornada.filter(i=>i.etapa==='SALIDA' && i.nivel==='SECUNDARIA' && i.areaCodigo==='COM');
+  assert.ok(def.some(i=>i.bloqueId==='LEC' && i.preguntas===18));
+  assert.ok(def.some(i=>i.bloqueId==='ESC' && i.preguntas===7));
+  const sesiones=libro.getSheetByName('SESIONES');
+  const previo=sesiones.getLastRow();
+  for (const alternativo of [{bloqueId:undefined},{bloqueId:'INEXISTENTE'},{nivelesPermitidos:'*'},{grupos:['SECUNDARIA|9|A']}]) {
+    assert.equal(motor.crearSesionDigitacion({...datos,...alternativo},true).ok,false);
+    assert.equal(sesiones.getLastRow(),previo);
+  }
+  const jornada=motor.crearSesionDigitacion(datos);
+  assert.equal(jornada.ok,true);
+  const cat=motor.validarSesionDigitacion(jornada);
+  assert.deepEqual(cat.sesion.contextoFijo,{etapa:'SALIDA',nivel:'SECUNDARIA',areaCodigo:'COM',bloqueId:'ESC'});
+  assert.deepEqual(cat.evaluaciones.map(ev=>[ev.grado,ev.seccionesHabilitadas,ev.bloques.map(b=>b.bloqueId)]),
+    [['1',['A'],['ESC']],['2',['B'],['ESC']]]);
+  const ev=cat.evaluaciones[0], bloque=ev.bloques[0];
+  const {estudiantes:[est]}=motor.listarEstudiantesDigitacion({...jornada,nivel:ev.nivel,grado:'1',seccion:'A'});
+  const envio={sesionToken:jornada.sesionToken,solicitudId:'SOL-FIJO-001',anioLectivo:'2026',
+    evaluacionId:ev.evaluacionId,etapa:ev.etapa,nivel:ev.nivel,grado:ev.grado,seccion:'A',areaCodigo:ev.areaCodigo,
+    bloqueId:bloque.bloqueId,bloqueVersion:bloque.version,bloqueRevision:bloque.revision,estudianteId:est.estudianteId,
+    estacion:'PC-40',respuestas:Array(bloque.cantidadPreguntas).fill(bloque.alternativas[0])};
+  const hoja=libro.getSheetByName('RESPUESTAS');
+  for (const alternativo of [
+    {anioLectivo:'2027'},{etapa:'PROCESO'},{nivel:'PRIMARIA'},{areaCodigo:'MAT'},
+    {grado:'2'},{seccion:'B'},{bloqueId:'LEC'},{bloqueRevision:'otra'},{bloqueVersion:'99'},{estacion:'PC-41'}
+  ]) assert.equal(motor.guardarRespuestasDigitacion({...envio,...alternativo}).ok,false);
+  assert.equal(hoja.getLastRow(),1);
+  const ref={adminToken,sesionId:jornada.sesionId,solicitudId:envio.solicitudId};
+  assert.equal(motor.conciliarEnvio(ref).codigo,'JORNADA_ABIERTA');
+  const confirmacion=motor.guardarRespuestasDigitacion(envio);
+  assert.equal(confirmacion.ok,true);
+  assert.equal(motor.guardarRespuestasDigitacion(envio).registroId,confirmacion.registroId);
+  const corta=motor.crearSesionDigitacion(datos);
+  assert.equal(motor.cerrarSesionDigitacion(ref).ok,true);
+  assert.equal(motor.guardarRespuestasDigitacion(envio).codigo,'SESION_CERRADA');
+  ctx.avanzarTiempoMs(11*60000);
+  const contar=name=>libro.getSheetByName(name).getLastRow();
+  const antes=[contar('RESPUESTAS'),contar('SESIONES'),contar('AUDITORIA')];
+  assert.equal(motor.conciliarEnvio({...ref,adminToken:'invalid'}).ok,false);
+  assert.equal(motor.conciliarEnvio({...ref,sesionId:corta.sesionId}).codigo,'REVISION_REQUERIDA');
+  assert.equal(motor.conciliarEnvio({...ref,sesionId:corta.sesionId,solicitudId:'SOL-NO-EXISTE'}).encontrado,false);
+  assert.deepEqual(motor.conciliarEnvio(ref),{ok:true,encontrado:true,estado:'REGISTRADO',
+    registroId:confirmacion.registroId,fechaHoraServidor:confirmacion.fechaHoraServidor});
+  assert.deepEqual([contar('RESPUESTAS'),contar('SESIONES'),contar('AUDITORIA')],antes);
+});
+
+
+test('Jornada de otro año conserva su enlace y cierre sin cambiar el año institucional', () => {
+  const {ctx}=require('../ecre/demo/serve-motor.cjs').crearVistaPrevia();
+  const {motor,libro}=ctx;
+  const {adminToken}=motor.autenticarAdmin({clave:'DEMO-ECRE-22375'});
+  const leer=()=>motor.obtenerEstadoMenu({adminToken});
+  const instrumento=motor.motorEvaluaciones({adminToken,accion:'leer'}).instrumentos.find(i=>i.id==='EV-2026-SAL-S2-COM');
+  assert.equal(motor.motorEvaluaciones({adminToken,accion:'crear',instrumento:{...instrumento,anio:'2027'},
+    motivo:'Instrumento ficticio para un nuevo año'}).ok,true);
+  libro.getSheetByName('PADRON').appendRow(['EST-FUTURO-001','','Estudiante','Ficticio','SECUNDARIA','2','A',1,'ACTIVO','2027','']);
+  assert.ok(leer().instrumentosJornada.some(i=>i.anioLectivo==='2027' && i.etapa==='SALIDA' &&
+    i.grado==='2' && i.bloqueId==='ESC' && i.secciones.join(',')==='A'));
+  const j=motor.crearSesionDigitacion({adminToken,anioLectivo:'2027',etapasPermitidas:'SALIDA',nivelesPermitidos:'SECUNDARIA',
+    areaCodigo:'COM',bloqueId:'ESC',grupos:['SECUNDARIA|2|A']},true);
+  assert.equal(j.ok,true);
+  const menu=leer();
+  assert.equal(menu.institucion.anioLectivo,'2026');
+  assert.equal(menu.sesionesActivas.find(s=>s.sesionId===j.sesionId).anioLectivo,'2027');
+  assert.equal(menu.totales.sesionesAbiertas,1);
+  assert.equal(motor.cerrarSesionDigitacion({adminToken,sesionId:j.sesionId}).ok,true);
+  assert.equal(leer().sesionesActivas.some(s=>s.sesionId===j.sesionId),false);
+});
+
+test('Respuesta perdida seguida de cierre conserva la referencia PIP y no confirma ni reenvía', async () => {
+  const ctx=crearEntornoAppsScriptSintetico({ahoraInicialMs:Date.now()});
+  const {adminToken,sesionToken,sesionId}=sembrarBaseFicticiaCompleta(ctx);
+  let solicitudId, intentos=0;
+  const motor={...ctx.motor, guardarRespuestasDigitacion(payload) {
+    intentos++;
+    solicitudId=payload.solicitudId;
+    assert.equal(ctx.motor.guardarRespuestasDigitacion(payload).ok,true);
+    assert.equal(ctx.motor.cerrarSesionDigitacion({adminToken,sesionId}).ok,true);
+    return {ok:false,retryable:true,codigo:'ERROR_ALMACENAMIENTO'};
+  }};
+  const memSession=new Map();
+  const ui=montarDomHtml('ecre/apps-script/Digitacion.html',{motor,hash:`#sesion=${sesionToken}&etapa=ENTRADA`,memSession});
+  const el=id=>ui.documento.getElementById(id);
+  await ui.estabilizar();
+  for (const [id,value] of [['selNivel','SECUNDARIA'],['selArea','MAT'],['selEstudiante','EST-FICT-S2A-01']]) {
+    el(id).value=value; el(id).dispatchEvent({type:'change'}); await ui.estabilizar();
+  }
+  for (const tecla of ['a','b','c','d',' ']) ui.documento.dispatchKeydown(tecla);
+  el('btnRevisarEnviar').click();
+  el('btnConfirmarGuardar').click();
+  for(let i=0;i<70 && el('btnConfirmarGuardar').disabled;i++) await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(intentos,1);
+  assert.equal(el('zonaExito').classList.contains('hidden'),true);
+  assert.equal(el('historialLista').children.length,0);
+  assert.equal(el('btnRecuperarEnvio').classList.contains('hidden'),true);
+  const ref=JSON.parse(memSession.get('ecre_conciliacion_v1:'+sesionId+':'+solicitudId));
+  assert.deepEqual(Object.keys(ref).sort(),['expiraMs','sesionId','solicitudId']);
+  assert.equal(ref.solicitudId,solicitudId);
+  assert.equal(ctx.motor.conciliarEnvio({...ref,adminToken}).encontrado,true);
+  const recargada=montarDomHtml('ecre/apps-script/Digitacion.html',{motor,hash:`#sesion=${sesionToken}&etapa=ENTRADA`,memSession});
+  await recargada.estabilizar();
+  assert.ok(recargada.documento.getElementById('textoRecuperacionRed').textContent.includes(solicitudId));
+  assert.equal(intentos,1);
 });

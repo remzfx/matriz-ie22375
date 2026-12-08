@@ -45,3 +45,12 @@ Cada envío pasa por `ecreGuardarRespuestasDigitacion`:
    - Para el volumen censal de una institución educativa (cientos a pocos miles de registros anuales por libro), la lectura estructurada dentro de `LockService` es rápida y mantenible; si en años futuros se acumularan decenas de miles de filas en una sola pestaña, convendrá archivar libros por año lectivo o indexar en caché de propiedades/hoja resumen.
 3. **Módulos fuera del alcance de la Fase Inicial:**
    - Calificación con claves, estadísticas, comparativos Entrada-Proceso-Salida, transformador DRE/UGEL e integración automática con `EstudiantesBase` permanecen explícitamente marcados como **Pendientes** en el Menú Principal, sin simular resultados.
+
+
+## Jornadas con un instrumento y conciliación
+
+El PIP selecciona año, etapa, nivel, área, bloque y grupos. El resumen muestra el número de preguntas por grado. Cada nueva jornada Web autoriza un único bloque y conserva la revisión correspondiente al instrumento de cada grupo. El formulario muestra ese contexto y la estación como información fija. Las jornadas anteriores conservan su autorización original hasta que cierren o venzan.
+
+El historial de la estación muestra únicamente bloques confirmados por el servidor en el grupo activo. En la misma pestaña se conserva al recargar y se retira al cambiar de acceso o al detectar el cierre o vencimiento. Una pestaña sin comunicación con el servidor detecta un cierre administrativo cuando vuelve a interactuar con él. La comprobación de cierre no requiere consultas por alternativa marcada.
+
+Si se perdió la respuesta de un envío y la jornada terminó, el digitador comunica al PIP solo el identificador de jornada y la referencia del envío. «Conciliar un envío de una jornada cerrada o vencida» verifica el recibo ya almacenado bajo el mismo bloqueo utilizado por el guardado. El PIP puede distinguir un recibo confirmado, una referencia sin registro y un resultado que requiere revisión. La consulta no reabre la jornada ni vuelve a enviar la prueba. Si falta el registro, el PIP coordina una nueva autorización y utiliza la prueba original. La referencia permanece hasta siete días en la pestaña y no contiene nombres ni respuestas. El borrador conserva el vencimiento temporal existente.

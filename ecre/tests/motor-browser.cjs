@@ -86,6 +86,8 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
 
     await page.locator('.btn-etapa-sesion[data-etapa="ENTRADA"]').click();
     await page.selectOption('#sesNivel', 'SECUNDARIA');
+    await page.selectOption('#sesArea','COM');
+    await page.selectOption('#sesBloque','ESC');
     assert.equal(await page.locator('#btnCrearSesion').isDisabled(),true);
     await page.locator('#sesGrados [data-grupo="SECUNDARIA|2"]').click();
     const grupos = await page.locator('#sesSecciones [data-grupo]').evaluateAll(botones=>botones.map(b=>b.dataset.grupo));
@@ -131,33 +133,43 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     await page.click('#sesTodasSecciones');
     assert.deepEqual(await page.locator('#sesSecciones [aria-pressed="true"]').evaluateAll(b=>b.map(x=>x.dataset.grupo)),
       [1,2,3,4,5].flatMap(g=>['A','B','ÚNICA'].map(s=>'SECUNDARIA|'+g+'|'+s)));
-    await page.selectOption('#sesEtapa', '*');
-    await page.selectOption('#sesNivel','*');
-    await page.selectOption('#sesVigencia','240');
-    await page.click('#sesTodosGrados');
-    await page.click('#sesTodasSecciones');
-    await page.click('#btnCrearSesion');
-    await page.waitForFunction(url => document.querySelector('#linkAbrirConToken').href !== url, urlEntrada);
-    for (const etapa of ['ENTRADA','PROCESO','SALIDA']) {
-      const pestana = await abrirDesdeMenu(etapa);
+    async function entrar(pestana, estacion='PC-40') {
+      await pestana.locator('#vistaIngresoSesion:not(.hidden)').waitFor();
+      assert.equal(await pestana.locator('#vistaFormulario').isVisible(),false);
+      await pestana.selectOption('#inputEstacionInicial',estacion);
+      await pestana.click('#btnValidarSesion');
       await pestana.waitForSelector('#vistaFormulario:not(.hidden)');
-      assert.equal(await pestana.inputValue('#selEtapa'), etapa);
+    }
+    for (const etapa of ['SALIDA','PROCESO','ENTRADA']) {
+      await page.selectOption('#sesEtapa',etapa);
+      await page.selectOption('#sesArea','COM');
+      await page.selectOption('#sesBloque','LEC');
+      await page.selectOption('#sesVigencia','240');
+      await page.click('#sesTodosGrados');
+      await page.click('#sesTodasSecciones');
+      const anterior=await destino.getAttribute('href');
+      await page.click('#btnCrearSesion');
+      await page.waitForFunction(url=>document.querySelector('#linkAbrirConToken').getAttribute('href')!==url,anterior);
+      const pestana=await abrirDesdeMenu(etapa);
+      await entrar(pestana);
+      assert.match(await pestana.locator('#contextoJornada').textContent(),new RegExp(etapa));
+      assert.equal(await pestana.locator('#selEtapa').isVisible(),false);
+      assert.equal(await pestana.locator('#selArea').isVisible(),false);
+      assert.equal(await pestana.locator('#selBloque').isVisible(),false);
+      assert.match(await pestana.locator('#contextoEstacion').textContent(),/PC-40/);
       await pestana.close();
     }
 
     await page.goto(urlEntrada);
-    await page.waitForSelector('#vistaFormulario:not(.hidden)');
-    await page.selectOption('#selArea', 'COM');
-    await page.waitForFunction(() => document.querySelector('#resumenEvaluacionActiva').textContent.includes('Escritura · 15 preguntas'));
-    assert.equal(await page.locator('.opt-letter[data-valor="S"]').count(), 15);
-    assert.equal(await page.locator('.opt-letter[data-valor="S"]').first().isDisabled(), true);
+    await entrar(page);
+    assert.match(await page.locator('#contextoInstrumento').textContent(), /Escritura · 15 preguntas/);
+    assert.equal(await page.locator('.opt-letter[data-valor="S"]').count(),15);
+    assert.equal(await page.locator('.opt-letter[data-valor="S"]').first().isDisabled(),true);
     await page.locator('.opt-letter[data-valor="S"]').first().dispatchEvent('click');
     await page.keyboard.press('s');
-    assert.equal(await page.locator('#pillMarcadas').textContent(), 'Alternativas: 0');
-    await page.selectOption('#selBloque', 'LEC');
-    await page.waitForFunction(() => document.querySelector('#resumenEvaluacionActiva').textContent.includes('Lectura · 18 preguntas'));
+    assert.equal(await page.locator('#pillMarcadas').textContent(),'Alternativas: 0');
     await page.selectOption('#selEstudiante',{index:1});
-    await page.locator('.opt-letter[data-valor="A"]').first().click();
+    await page.locator('.opt-letter[data-valor="S"]').first().click();
     const admin = await contexto.newPage();
     await admin.goto(origin+'/Menu.html');
     await admin.fill('#inputClaveAdmin',CLAVE_DEMO);
@@ -167,12 +179,13 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     await filaCierre.waitFor({state:'detached'});
     await admin.close();
     await page.bringToFront();
-    for (const boton of await page.locator('.opt-letter[data-valor="A"]').all()) await boton.click();
+    for (const boton of await page.locator('.opt-letter[data-valor="S"]').all()) await boton.click();
     await page.click('#btnRevisarEnviar');
     await page.click('#btnConfirmarGuardar');
     await page.waitForFunction(()=>document.querySelector('#zonaMensajes').textContent.includes('cerrada'));
     assert.equal(await page.locator('#zonaExito').isVisible(),false);
     assert.match(await page.locator('#pillPendientes').textContent(),/0 pendientes/);
+    assert.equal(await page.locator('#barraRecuperacionRed').isVisible(),false);
     const borrador = await page.evaluate(() => Object.keys(sessionStorage).find(k=>k.startsWith('ecre_digitacion_borrador_temp_v1:')));
     assert.ok(borrador);
     const { actualizadoMs: marcaAnterior, ...antesDeCambiar } = await page.evaluate(k=>JSON.parse(sessionStorage.getItem(k)),borrador);
@@ -184,8 +197,72 @@ const { crearVistaPrevia, CLAVE_DEMO } = require('../demo/serve-motor.cjs');
     assert.ok(marcaFinal >= marcaAnterior);
     assert.deepEqual(despuesDeCambiar, antesDeCambiar);
     assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),1);
+    const leerMotor=payload=>ctx.motor.motorEvaluaciones({adminToken,...payload});
+    const longitudes=[7,15,18,20,21,24,30,40];
+    for (const preguntas of longitudes) {
+      const i=leerMotor({accion:'leer'}).instrumentos.find(ev=>ev.id==='EV-2026-SAL-S2-COM');
+      const instrumento=JSON.parse(JSON.stringify(i));
+      instrumento.bloques.find(b=>b.id==='ESC').preguntas=preguntas;
+      const editar=leerMotor({accion:'editar',id:i.id,revision:i.revision,instrumento,motivo:'Preguntas ficticias'});
+      assert.equal(editar.ok,true,JSON.stringify(editar));
+      const j=ctx.motor.crearSesionDigitacion({adminToken,anioLectivo:'2026',etapasPermitidas:'SALIDA',
+        nivelesPermitidos:'SECUNDARIA',areaCodigo:'COM',bloqueId:'ESC',grupos:['SECUNDARIA|2|A']});
+      assert.equal(j.ok,true,JSON.stringify(j));
+      const destino=origin+'/Digitacion.html?caso='+preguntas+'#sesion='+j.sesionToken+'&etapa=SALIDA&estacion=1';
+      await page.goto(destino);
+      await entrar(page);
+      assert.match(await page.locator('#contextoInstrumento').textContent(),new RegExp(preguntas+' preguntas'));
+      assert.equal(await page.locator('#contenedorPreguntas [data-pregunta]').count(),preguntas);
+      if (preguntas!==40) continue;
+      assert.equal(await page.locator('#selGrado').isVisible(),false);
+      assert.equal(await page.locator('#selSeccion').isVisible(),false);
+      assert.deepEqual(await page.locator('#inputEstacionInicial option:not([value=""])').evaluateAll(ops=>ops.map(x=>x.value)),
+        Array.from({length:40},(_,n)=>'PC-'+String(n+1).padStart(2,'0')));
+      assert.equal(await page.locator('#barraRecuperacionRed').isVisible(),false);
+      if (capturas) await page.screenshot({path:path.join(capturas,'estudiante-'+ancho+'.png')});
+
+      await page.waitForFunction(()=>document.querySelectorAll('#selEstudiante option:not([value=""])').length===4);
+      const estudiantes=await page.locator('#selEstudiante option:not([value=""])').evaluateAll(ops=>ops.map(x=>x.value));
+      assert.equal(estudiantes.length,4);
+      let solicitudes=0;
+      page.on('request', req=>{if (new URL(req.url()).pathname==='/rpc') solicitudes++;});
+      for (const [n,id] of estudiantes.entries()) {
+        await page.selectOption('#selEstudiante',id);
+        const antes=solicitudes;
+        await page.locator('.opt-letter[data-valor="A"]').first().click();
+        for (let pregunta=1;pregunta<40;pregunta++) await page.keyboard.press('a');
+        assert.equal(solicitudes,antes);
+        if (!n) {
+          await page.click('#btnCambiarSesion');
+          assert.equal(await page.locator('#vistaFormulario').isVisible(),true);
+        }
+        await page.click('#btnRevisarEnviar');
+        await page.click('#btnConfirmarGuardar');
+        await page.waitForFunction(total=>document.querySelectorAll('#historialLista li').length===total,n+1);
+        assert.equal(await page.locator('#selEstudiante option[value="'+id+'"]').isDisabled(),true);
+        assert.equal(await page.inputValue('#selEstudiante'),'');
+      }
+      assert.equal(ctx.libro.getSheetByName('RESPUESTAS').getLastRow(),5);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+      if (capturas) await page.locator('.historial-estacion').screenshot({path:path.join(capturas,'historial-cuatro-'+ancho+'.png')});
+      const texto=await page.locator('#historialLista').textContent();
+      assert.match(texto,/2\.° A · Escritura/);
+      const crudo=await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('ecre_historial_estacion_v1:')).map(k=>sessionStorage.getItem(k)).join(''));
+      assert.doesNotMatch(crudo,/respuestas|sesionToken|CODIGO_ESTUDIANTE|DNI/i);
+      await page.reload();
+      await page.waitForFunction(()=>document.querySelectorAll('#historialLista li').length===4);
+      assert.equal(await page.locator('#historialLista').textContent(),texto);
+      const aislada=await contexto.newPage();
+      await aislada.goto(destino);
+      await entrar(aislada,'PC-39');
+      assert.equal(await aislada.locator('#historialLista li').count(),0);
+      await aislada.close();
+      await page.click('#btnCambiarSesion');
+      await page.locator('#vistaIngresoSesion:not(.hidden)').waitFor();
+      assert.equal(await page.evaluate(()=>Object.keys(sessionStorage).some(k=>k.startsWith('ecre_historial_estacion_v1:'))),false);
+    }
     assert.deepEqual(problemas, []);
-    console.log('Edge '+ancho+' px: editor, áreas, jornadas, alcance, enlace, cierre y conservación del borrador.');
+    console.log('Edge '+ancho+' px: editor, jornadas, 8 longitudes, cierre, borrador e historial de 4 recibos con recarga y aislamiento.');
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => servidor.close(resolve));

@@ -21,6 +21,7 @@ const operaciones = {
   ecreGuardarConfiguracionAnio: 'guardarConfiguracionAnio',
   ecreCrearSesionDigitacion: 'crearSesionDigitacion',
   ecreCerrarSesionDigitacion: 'cerrarSesionDigitacion',
+  ecreConciliarEnvio: 'conciliarEnvio',
   ecreValidarSesionDigitacion: 'validarSesionDigitacion',
   ecreListarEstudiantesDigitacion: 'listarEstudiantesDigitacion',
   ecreVerificarSolicitudDigitacion: 'verificarSolicitudDigitacion',
@@ -63,7 +64,8 @@ function ampliarMuestra(ctx, adminToken, anio) {
           f[9] === anio && f[4] === nivel && f[5] === String(grado) && f[6] === seccion);
         const activos = filas.filter(f => f[8] === 'ACTIVO' || f[8] === 'MATRICULADO').length;
         const ultimoOrden = Math.max(0, ...filas.map(f => Number(f[7]) || 0));
-        for (let n = 1; n <= 3 - activos; n++) {
+        const cantidad = nivel==='SECUNDARIA' && String(grado)==='2' && seccion==='A' ? 4 : 3;
+        for (let n = 1; n <= cantidad - activos; n++) {
           const id = ['DEMO', nivel, grado, seccion, n].join('-');
           padron.appendRow(['EST-' + id, 'COD-' + id, 'FICTICIO ' + seccion, 'Estudiante ' + (ultimoOrden + n),
             nivel, String(grado), seccion, ultimoOrden + n, 'ACTIVO', anio, '']);
@@ -120,7 +122,7 @@ function crearVistaPrevia() {
       }
       const { metodo, payload } = JSON.parse(cuerpo);
       if (!Object.hasOwn(operaciones, metodo)) { res.writeHead(404).end(); return; }
-      const salida = ctx.motor[operaciones[metodo]](payload);
+      const salida = ctx.motor[operaciones[metodo]](payload, metodo==='ecreCrearSesionDigitacion');
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(salida));
     } catch {
       res.writeHead(400).end();

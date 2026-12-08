@@ -444,6 +444,14 @@
       .top-bar { padding: 14px 16px; }
       .top-bar h1 { font-size: 1.22rem; }
     }
+    .contexto-digitacion { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--muted); font-size:.87rem; margin:0 0 10px; }
+    .contexto-digitacion strong { color:var(--ink); }
+    .historial-estacion { padding:10px 14px; }
+    .historial-estacion h2 { font-size:.92rem; margin:0 0 4px; }
+    .historial-estacion ul { list-style:none; margin:5px 0; padding:0; font-size:.84rem; }
+    .historial-estacion li { padding:2px 0; overflow-wrap:anywhere; }
+    .historial-estacion .confirmado { color:#166534; font-weight:700; }
+    .historial-estacion button { min-height:36px; padding:4px 9px; }
   </style>
 </head>
 <body>
@@ -480,7 +488,7 @@
         </div>
         <div class="field" style="margin-bottom:16px;">
           <label for="inputEstacionInicial">Equipo / Estación concurrente</label>
-          <select id="inputEstacionInicial">
+          <select id="inputEstacionInicial" required>
             <option value="PC-01">PC-01</option>
           </select>
         </div>
@@ -509,34 +517,29 @@
     <!-- Formulario principal de digitación -->
     <div id="vistaFormulario" class="hidden">
       <section class="card" aria-label="Contexto de evaluación y estudiante">
+        <p id="contextoDigitacion" class="contexto-digitacion"><strong id="contextoJornada"></strong><span id="contextoInstrumento"></span><span id="contextoEstacion"></span></p>
         <div class="selectors-grid">
-          <div class="field">
-            <label for="anioSesion">Año escolar</label><input id="anioSesion" readonly>
-          </div><div class="field"><label for="selEtapa">Etapa</label>
+          <div class="field" id="campoEtapa"><label for="selEtapa">Etapa</label>
             <select id="selEtapa"></select>
           </div>
-          <div class="field">
+          <div class="field" id="campoNivel">
             <label for="selNivel">Nivel</label>
             <select id="selNivel"></select>
           </div>
-          <div class="field">
+          <div class="field" id="campoArea">
             <label for="selArea">Área</label>
             <select id="selArea"></select>
           </div>
-          <div class="field">
+          <div class="field" id="campoGrado">
             <label for="selGrado">Grado</label>
             <select id="selGrado"></select>
           </div>
-          <div class="field">
+          <div class="field" id="campoSeccion">
             <label for="selSeccion">Sección</label>
             <select id="selSeccion"></select>
           </div>
           <div class="field hidden" id="campoBloque">
             <label for="selBloque">Bloque</label><select id="selBloque"></select>
-          </div><div class="field"><label for="selEstacion">Estación</label>
-            <select id="selEstacion">
-              <option value="PC-01">PC-01</option>
-            </select>
           </div>
         </div>
 
@@ -547,7 +550,7 @@
               <option value="">— Seleccione apellidos y nombres —</option>
             </select>
           </div>
-          <div class="field">
+          <div class="field" id="campoResumenEvaluacion">
             <label>Evaluación activa</label>
             <div id="resumenEvaluacionActiva" style="min-height:44px;padding:10px 12px;border-radius:10px;background:var(--surface-alt);border:1px solid #e2e8f0;font-size:0.88rem;font-weight:700;color:#334155;display:flex;align-items:center;">
               Seleccione evaluación
@@ -575,13 +578,20 @@
           <div id="barraProgresoFill" class="progress-fill"></div>
         </div>
         <div class="kbd-help">
-          <span><strong>Atajos locales (0 solicitudes al marcar):</strong></span>
+          <span><strong>Atajos de teclado:</strong></span>
           <span><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd> marcar y avanzar</span>
           <span><kbd>Espacio</kbd> o <kbd>0</kbd> respuesta en blanco</span>
           <span><kbd>↑</kbd> <kbd>↓</kbd> cambiar pregunta</span>
           <span><kbd>Supr</kbd> dejar pendiente</span>
           <span><kbd>Enter</kbd> revisar envío</span>
         </div>
+      </section>
+
+      <section class="card historial-estacion" aria-labelledby="tituloHistorialEstacion">
+        <h2 id="tituloHistorialEstacion">Estudiantes registrados en esta estación</h2>
+        <p id="historialTotal" role="status"></p>
+        <ul id="historialLista"></ul>
+        <button id="btnHistorial" type="button" class="btn btn-outline hidden" aria-expanded="false" aria-controls="historialLista">Ver todos</button>
       </section>
 
       <!-- Hoja de respuestas -->
@@ -637,6 +647,9 @@
       'use strict';
 
       var STORAGE_SESION = 'ecre_digitacion_sesion_v1';
+      var STORAGE_SESION_ID = 'ecre_digitacion_id_v1';
+      var STORAGE_HISTORIAL = 'ecre_historial_estacion_v1:';
+      var STORAGE_CONCILIACION = 'ecre_conciliacion_v1:';
       var STORAGE_ESTACION = 'ecre_digitacion_estacion_v1';
       /* Respaldo temporal en sessionStorage: sin nombres, sin DNI, sin token plano y autolimpiado al confirmar */
       var etapaSolicitada = '';
@@ -660,14 +673,17 @@
         evaluacion: null,
         estudiantes: [],
         cacheAulas: {},
-        enviadosEnEstacion: {},
+        estacion: '',
+        historial: [],
+        historialExpandido: false,
+        temporizadorVigencia: null,
+        accesoTerminado: false,
         estudianteId: '',
         respuestas: [],
         preguntaActiva: 1,
         solicitudId: '',
         envioIncierto: false,
         guardando: false,
-        registradosEstacion: 0,
         solicitudesPorRespuestaMarcada: 0,
         accionPendienteConfirmar: null
       };
@@ -687,22 +703,151 @@
       }
 
       function inicializarSelectoresEstacion() {
-        ['inputEstacionInicial', 'selEstacion'].forEach(function (idSel) {
-          var sel = qs(idSel);
-          if (!sel) return;
-          sel.textContent = '';
-          for (var n = 1; n <= 40; n++) {
-            var cod = 'PC-' + (n < 10 ? '0' + n : String(n));
-            var opt = document.createElement('option');
-            opt.value = cod;
-            opt.textContent = idSel === 'inputEstacionInicial' ? (cod + ' · Estación ECRE') : cod;
-            sel.appendChild(opt);
-          }
-          var optPip = document.createElement('option');
-          optPip.value = 'DOCENTE-PIP';
-          optPip.textContent = idSel === 'inputEstacionInicial' ? 'Docente / PIP (Digitación por lote)' : 'Docente / PIP';
-          sel.appendChild(optPip);
+        var sel = qs('inputEstacionInicial');
+        sel.textContent = '';
+        var elija=document.createElement('option');
+        elija.value=''; elija.textContent='Seleccione una estación';
+        elija.disabled=true;
+        sel.appendChild(elija);
+        for (var n=1;n<=40;n++) {
+          var opt = document.createElement('option');
+          opt.value = opt.textContent = 'PC-' + String(n).padStart(2,'0');
+          sel.appendChild(opt);
+        }
+        sel.value='PC-01';
+      }
+
+      function claveHistorial() {
+        return STORAGE_HISTORIAL + estado.huellaSesion + ':' + estado.estacion;
+      }
+
+      function pintarHistorial() {
+        var registros=estado.historial.filter(function(r){
+          return r.grado===estado.grado && r.seccion===estado.seccion &&
+            estado.evaluacion && r.evaluacionId===estado.evaluacion.evaluacionId && r.bloqueId===estado.evaluacion.bloqueId;
         });
+        var lista=qs('historialLista');
+        lista.textContent='';
+        qs('historialTotal').textContent='Total de bloques confirmados en este grupo: '+registros.length;
+        (estado.historialExpandido ? registros : registros.slice(0,5)).forEach(function(r){
+          var item=document.createElement('li'), marca=document.createElement('strong');
+          marca.className='confirmado'; marca.textContent='✓ ';
+          item.appendChild(marca);
+          var detalle=document.createElement('span');
+          detalle.textContent=r.nombre+' · '+mostrarFechaLima(r.fecha)+' · '+r.grado+'.° '+r.seccion+' · '+r.bloque;
+          item.appendChild(detalle);
+          lista.appendChild(item);
+        });
+        qs('btnHistorial').classList.toggle('hidden',registros.length<=5);
+        qs('btnHistorial').setAttribute('aria-expanded',String(estado.historialExpandido));
+        qs('btnHistorial').textContent=estado.historialExpandido?'Ver últimos cinco':'Ver todos';
+        qs('chipContadorEstacion').textContent='Bloques confirmados: '+registros.length;
+      }
+
+      function limpiarHistorialVencido() {
+        try {
+          for (var i=sessionStorage.length-1;i>=0;i--) {
+            var k=sessionStorage.key(i);
+            if (!k || k.indexOf(STORAGE_HISTORIAL)!==0) continue;
+            try {
+              var r=JSON.parse(sessionStorage.getItem(k));
+              if (r && r.expiraMs>Date.now()) continue;
+            } catch (_) {}
+            sessionStorage.removeItem(k);
+          }
+        } catch (_) {}
+      }
+
+      function recuperarHistorial() {
+        limpiarHistorialVencido();
+        estado.historial=[];
+        estado.historialExpandido=false;
+        try {
+          var registro=JSON.parse(sessionStorage.getItem(claveHistorial()) || 'null');
+          if (registro && Array.isArray(registro.entradas)) estado.historial=registro.entradas;
+        } catch (_) {}
+      }
+
+      function limpiarHistorialJornada() {
+        estado.historial=[];
+        estado.historialExpandido=false;
+        try { sessionStorage.removeItem(claveHistorial()); } catch (_) {}
+        pintarHistorial();
+      }
+
+      function confirmadoEnEstacion(estudianteId) {
+        var ev=estado.evaluacion;
+        return ev && estado.historial.find(function(r){
+          return r.evaluacionId===ev.evaluacionId && r.bloqueId===ev.bloqueId && r.estudianteId===estudianteId;
+        });
+      }
+
+      function registrarRecibo(res, estudianteId, nombre) {
+        if (!estado.accesoTerminado && !confirmadoEnEstacion(estudianteId) && !estado.historial.some(function(r){return r.registroId===res.registroId;})) {
+          estado.historial.unshift({registroId:res.registroId,estudianteId:estudianteId,nombre:nombre,
+            fecha:res.fechaHoraServidor,grado:estado.grado,seccion:estado.seccion,evaluacionId:estado.evaluacion.evaluacionId,
+            bloqueId:estado.evaluacion.bloqueId,bloque:estado.evaluacion.nombre});
+          try {
+            sessionStorage.setItem(claveHistorial(), JSON.stringify({
+              expiraMs:Date.parse(estado.catalogo.sesion.expiraEn),entradas:estado.historial
+            }));
+          } catch (_) {
+            mostrarAlerta('El historial confirmado solo estará disponible mientras esta pestaña siga abierta.', 'warn');
+          }
+        }
+        pintarHistorial();
+      }
+
+      function jornadaTerminada(res) {
+        return res && (res.codigo==='SESION_CERRADA' || res.codigo==='SESION_EXPIRADA');
+      }
+
+      function claveConciliacion() {
+        return STORAGE_CONCILIACION + estado.huellaSesion + ':' + estado.solicitudId;
+      }
+
+      function mostrarReferenciaConciliacion() {
+        try {
+          var referencias=[];
+          for (var i=sessionStorage.length-1;i>=0;i--) {
+            var clave=sessionStorage.key(i);
+            if (!clave || clave.indexOf(STORAGE_CONCILIACION)!==0) continue;
+            var ref=JSON.parse(sessionStorage.getItem(clave) || 'null');
+            if (!ref || ref.expiraMs<=Date.now()) sessionStorage.removeItem(clave);
+            else if (!estado.huellaSesion || ref.sesionId===estado.huellaSesion) referencias.push(ref);
+          }
+          if (!referencias.length) return false;
+          qs('barraRecuperacionRed').classList.remove('hidden');
+          qs('btnRecuperarEnvio').classList.add('hidden');
+          qs('textoRecuperacionRed').textContent='Envíos sin confirmar. Entregue al PIP estas referencias: '+
+            referencias.map(function(ref){return ref.sesionId+' / '+ref.solicitudId;}).join(' · ')+
+            '. La consulta no reenvía respuestas.';
+          return true;
+        } catch (_) { return false; }
+      }
+
+      function guardarReferenciaConciliacion() {
+        if (!estado.huellaSesion || !estado.solicitudId) return;
+        try {
+          var clave=claveConciliacion();
+          if (sessionStorage.getItem(clave)) return;
+          sessionStorage.setItem(clave,JSON.stringify({sesionId:estado.huellaSesion,
+            solicitudId:estado.solicitudId,expiraMs:Date.now()+7*86400000}));
+        } catch (_) {}
+      }
+
+      function retirarReferenciaConciliacion() {
+        try { sessionStorage.removeItem(claveConciliacion()); } catch (_) {}
+      }
+
+      function caducarJornadaLocal() {
+        estado.accesoTerminado=true;
+        limpiarHistorialJornada();
+        actualizarBloqueoDigitacion();
+        if (estado.envioIncierto) {
+          guardarReferenciaConciliacion();
+          mostrarReferenciaConciliacion();
+        }
       }
 
       function politicaReintentos() {
@@ -753,6 +898,7 @@
           var registroTemp = {
             v: 1,
             huellaSesion: estado.huellaSesion,
+            estacion: estado.estacion,
             solicitudId: estado.solicitudId,
             etapa: estado.etapa,
             nivel: estado.nivel,
@@ -767,6 +913,7 @@
             actualizadoMs: Date.now(),
             expiraMs: Math.min(Date.now() + 2 * 3600 * 1000, expSesionMs || (Date.now() + 2 * 3600 * 1000))
           };
+          if (estado.envioIncierto) guardarReferenciaConciliacion();
           sessionStorage.setItem(claveBorradorEtapa(estado.etapa), JSON.stringify(registroTemp));
           var pillDraft = qs('pillBorradorLocal');
           if (pillDraft) pillDraft.classList.remove('hidden');
@@ -774,15 +921,17 @@
       }
 
       function claveBorradorEtapa(etapa) {
-        return STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion + ':' + etapa;
+        return STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion + ':' + etapa + ':' + estado.estacion;
       }
 
       function limpiarBorradorTemporal() {
         estado.envioIncierto = false;
+        retirarReferenciaConciliacion();
         try {
           if (estado.huellaSesion) {
             sessionStorage.removeItem(claveBorradorEtapa(estado.etapa));
-            [STORAGE_BORRADOR_TEMP, STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion].forEach(function(clave) {
+            [STORAGE_BORRADOR_TEMP, STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion,
+              STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion + ':' + estado.etapa].forEach(function(clave) {
               var anterior = JSON.parse(sessionStorage.getItem(clave) || 'null');
               if (anterior && anterior.huellaSesion === estado.huellaSesion && anterior.etapa === estado.etapa)
                 sessionStorage.removeItem(clave);
@@ -809,7 +958,7 @@
             var borrador = JSON.parse(sessionStorage.getItem(clave) || 'null');
             if (!borrador) return;
             if (Date.now() >= Number(borrador.expiraMs || 0)) { sessionStorage.removeItem(clave); return; }
-            if (borrador.huellaSesion !== estado.huellaSesion || (etapa && borrador.etapa !== etapa)) return;
+            if (borrador.huellaSesion !== estado.huellaSesion || (borrador.estacion && borrador.estacion!==estado.estacion) || (etapa && borrador.etapa !== etapa)) return;
             if (!mejor || Number(borrador.actualizadoMs || 0) > Number(mejor.actualizadoMs || 0)) mejor = borrador;
           } catch (_) {}
         });
@@ -828,6 +977,7 @@
         var p = new URLSearchParams(String(hash || '').replace(/^#/, ''));
         return {
           sesion: (p.get('sesion') || '').trim(),
+          pedirEstacion:p.get('estacion')==='1',
           etapa: (p.get('etapa') || '').trim().toUpperCase()
         };
       }
@@ -1045,6 +1195,17 @@
           areaCodigo: estado.areaCodigo
         })[0] || null;
 
+        var fija=Boolean(cat.sesion.contextoFijo);
+        ['Etapa','Nivel','Area','ResumenEvaluacion'].forEach(function(c){
+          qs('campo'+c).classList.toggle('hidden',fija);
+        });
+        qs('campoGrado').classList.toggle('hidden',fija && gradosDisp.length===1);
+        qs('campoSeccion').classList.toggle('hidden',fija && seccionesDisp.length===1);
+        qs('contextoJornada').textContent=[cat.sesion.anioLectivo,estado.etapa,defNivel.nombre,
+          fija && gradosDisp.length===1 ? estado.grado+'.°' : '',
+          fija && seccionesDisp.length===1 ? 'Sección '+estado.seccion : ''].filter(Boolean).join(' · ');
+        qs('contextoEstacion').textContent='Estación '+estado.estacion;
+        estado.historialExpandido=false;
         aplicarEvaluacionActiva(evActiva, prefOverrides && prefOverrides.bloqueId);
         await cargarEstudiantesAula();
       }
@@ -1052,11 +1213,14 @@
       function aplicarEvaluacionActiva(ev, preferido) {
         estado.instrumento = ev;
         var bloques = ev && ev.bloques || [];
-        qs('campoBloque').classList.toggle('hidden', bloques.length < 2);
+        var fija=Boolean(estado.catalogo && estado.catalogo.sesion.contextoFijo);
+        qs('campoBloque').classList.toggle('hidden', fija || bloques.length < 2);
         var id = llenarSelect(qs('selBloque'), bloques.map(function(b){return {value:b.bloqueId,label:b.nombre+' · '+b.cantidadPreguntas+' preguntas'};}), preferido);
         var bloque = bloques.find(function(b){return b.bloqueId===id;});
         ev = bloque ? Object.assign({}, ev, bloque) : null;
         estado.evaluacion = ev;
+        qs('contextoInstrumento').textContent=ev && fija ? ev.areaNombre+' · '+ev.nombre+' · '+ev.cantidadPreguntas+' preguntas' : '';
+        pintarHistorial();
         var resumenEl = qs('resumenEvaluacionActiva');
         if (!ev) {
           estado.respuestas = [];
@@ -1087,12 +1251,11 @@
           : '— Sin estudiantes activos registrados en esta aula —';
         sel.appendChild(optBase);
 
-        var evId = estado.evaluacion ? estado.evaluacion.evaluacionId : '';
         estado.estudiantes.forEach(function (est, idx) {
           var opt = document.createElement('option');
           opt.value = est.estudianteId;
-          var claveYaEnviado = evId + '|' + est.estudianteId;
-          var marcaLocal = estado.enviadosEnEstacion[claveYaEnviado] ? ' ✓ [Registrado]' : '';
+          opt.disabled = Boolean(confirmadoEnEstacion(est.estudianteId));
+          var marcaLocal = opt.disabled ? ' ✓ Bloque registrado' : '';
           opt.textContent = (idx + 1) + '. ' + est.nombreCompleto + marcaLocal;
           sel.appendChild(opt);
         });
@@ -1150,6 +1313,7 @@
             optErr.value = '';
             optErr.textContent = '— No disponible —';
             sel.appendChild(optErr);
+            if (jornadaTerminada(res)) caducarJornadaLocal();
             mostrarAlerta((res && res.mensaje) || 'No se pudo cargar el listado del aula.', 'err');
             return;
           }
@@ -1253,7 +1417,7 @@
 
       function actualizarBloqueoDigitacion() {
         qs('contenedorPreguntas').querySelectorAll('button').forEach(function(btn) {
-          btn.disabled = !estado.estudianteId;
+          btn.disabled = !estado.estudianteId || estado.accesoTerminado;
         });
       }
 
@@ -1304,7 +1468,7 @@
 
       /* Digitación 100 % local en navegador: cero llamadas al servidor por alternativa marcada */
       function marcarRespuesta(numPregunta, valor, avanzarAutomatico) {
-        if (!estado.evaluacion || !estado.estudianteId || estado.guardando) return;
+        if (!estado.evaluacion || !estado.estudianteId || estado.guardando || estado.accesoTerminado || confirmadoEnEstacion(estado.estudianteId)) return;
         if (estado.envioIncierto) {
           mostrarAlerta('Existe un envío pendiente de verificación por corte de red. Use «Verificar y recuperar envío» antes de modificar las respuestas.', 'warn');
           return;
@@ -1356,6 +1520,10 @@
 
       function abrirModalConfirmacion() {
         if (estado.guardando) return;
+        if (estado.accesoTerminado) {
+          mostrarAlerta('La jornada terminó. Solicite ayuda al PIP antes de iniciar otro envío.', 'warn');
+          return;
+        }
         mostrarAlerta('');
         if (!estado.evaluacion) {
           mostrarAlerta('Seleccione una evaluación habilitada.', 'err');
@@ -1368,12 +1536,9 @@
           return;
         }
         /* Prevención local inmediata de doble envío ya confirmado en esta estación */
-        var claveDupLocal = JSON.stringify([estado.evaluacion.evaluacionId,estado.evaluacion.bloqueId,estId]);
-        if (estado.enviadosEnEstacion[claveDupLocal]) {
-          mostrarAlerta(
-            'Este estudiante ya fue registrado y confirmado desde este equipo (' + estado.enviadosEnEstacion[claveDupLocal] + '). Seleccione el siguiente estudiante.',
-            'err'
-          );
+        var previo=confirmadoEnEstacion(estId);
+        if (previo) {
+          mostrarAlerta('Este bloque ya está confirmado en esta estación. Seleccione al siguiente estudiante.','warn');
           return;
         }
 
@@ -1442,11 +1607,7 @@
       function finalizarAlmacenamientoConfirmado(res, estId) {
         var estObj = estado.estudiantes.find(function (x) { return x.estudianteId === estId; });
         var nombreGuardado = estObj ? estObj.nombreCompleto : estId;
-        var claveConfirmada = JSON.stringify([estado.evaluacion.evaluacionId,estado.evaluacion.bloqueId,estId]);
-        estado.enviadosEnEstacion[claveConfirmada] = res.registroId;
-
-        estado.registradosEstacion++;
-        qs('chipContadorEstacion').textContent = 'Registrados hoy: ' + estado.registradosEstacion;
+        registrarRecibo(res, estId, nombreGuardado);
 
         /* Limpieza inmediata del respaldo temporal y de la hoja tras confirmación efectiva */
         limpiarBorradorTemporal();
@@ -1471,9 +1632,9 @@
       }
 
       async function ejecutarTransmisionSegura(esRecuperacionManual) {
-        if (estado.guardando || !estado.evaluacion) return;
+        if (estado.guardando || estado.accesoTerminado || !estado.evaluacion) return;
         var estId = qs('selEstudiante').value || estado.estudianteId;
-        if (!estId) return;
+        if (!estId || confirmadoEnEstacion(estId)) return;
 
         /* Bloqueo síncrono contra doble envío */
         estado.guardando = true;
@@ -1495,7 +1656,8 @@
           seccion: estado.seccion,
           areaCodigo: estado.areaCodigo,
           estudianteId: estId,
-          estacion: qs('selEstacion').value,
+          anioLectivo:estado.catalogo.sesion.anioLectivo,
+          estacion: estado.estacion,
           respuestas: estado.respuestas.slice()
         };
 
@@ -1524,7 +1686,7 @@
                 if (verif && verif.ok === false && !esFalloTransitorioOQuota(verif, null)) {
                   ultimoResultado = verif;
                   ultimoErrorRed = null;
-                  huboIncertidumbreTransporte = false;
+                  huboIncertidumbreTransporte = jornadaTerminada(verif);
                   break;
                 }
               } catch (_) {
@@ -1542,8 +1704,7 @@
             }
             if (ultimoResultado && ultimoResultado.ok === true) { huboIncertidumbreTransporte = true; ultimoResultado = null; }
             if (!esFalloTransitorioOQuota(ultimoResultado, null)) {
-              /* Rechazo definitivo de negocio (sesión cerrada, duplicado, validación): no quedó envío incierto */
-              huboIncertidumbreTransporte = false;
+              huboIncertidumbreTransporte = huboIncertidumbreTransporte && jornadaTerminada(ultimoResultado);
               break;
             }
           } catch (err) {
@@ -1583,12 +1744,19 @@
         /* Regla crítica: cero confirmaciones falsas de almacenamiento */
         if (!esConfirmacionEfectivaValida(ultimoResultado, payload)) {
           estado.envioIncierto = huboIncertidumbreTransporte;
+          if (!estado.envioIncierto) retirarReferenciaConciliacion();
+          qs('barraRecuperacionRed').classList.add('hidden');
           guardarBorradorTemporal();
 
           if (huboIncertidumbreTransporte || ultimoErrorRed) {
             qs('barraRecuperacionRed').classList.remove('hidden');
             qs('textoRecuperacionRed').textContent =
               'Las respuestas permanecen resguardadas localmente en esta pestaña. En cuanto se restablezca la conexión o baje la saturación, pulse «Verificar y recuperar envío» (no se duplicará el examen).';
+          }
+
+          if (jornadaTerminada(ultimoResultado)) {
+            caducarJornadaLocal();
+            qs('btnRecuperarEnvio').disabled=true;
           }
 
           var msg = ultimoResultado && ultimoResultado.mensaje
@@ -1632,6 +1800,10 @@
         }
 
         estado.solicitudId = borrador.solicitudId;
+        if (confirmadoEnEstacion(borrador.estudianteId)) {
+          limpiarBorradorTemporal();
+          return;
+        }
         estado.respuestas = borrador.respuestas.slice();
         estado.envioIncierto = Boolean(borrador.envioIncierto);
         if (borrador.estudianteId && estado.estudiantes.some(function (e) { return e.estudianteId === borrador.estudianteId; })) {
@@ -1650,13 +1822,23 @@
       }
 
       async function iniciarSesionConToken(token, estacionElegida, etapaPreferida) {
+        if (!/^PC-(0[1-9]|[1-3][0-9]|40)$/.test(estacionElegida)) return;
         mostrarAlerta('');
         mostrarExito('');
         qs('btnValidarSesion').disabled = true;
         try {
           var res = await llamarServidor('ecreValidarSesionDigitacion', { sesionToken: token });
           if (!res || !res.ok) {
-            sessionStorage.removeItem(STORAGE_SESION);
+            var anterior=token===sessionStorage.getItem(STORAGE_SESION) && sessionStorage.getItem(STORAGE_SESION_ID);
+            if (token===sessionStorage.getItem(STORAGE_SESION) && jornadaTerminada(res)) {
+              sessionStorage.removeItem(STORAGE_SESION);
+              sessionStorage.removeItem(STORAGE_SESION_ID);
+            }
+            if (jornadaTerminada(res)) {
+              if (anterior) sessionStorage.removeItem(STORAGE_HISTORIAL+anterior+':'+estacionElegida);
+              if (estado.huellaSesion) caducarJornadaLocal();
+              mostrarReferenciaConciliacion();
+            }
             qs('vistaFormulario').classList.add('hidden');
             qs('vistaIngresoSesion').classList.remove('hidden');
             mostrarAlerta((res && res.mensaje) || 'No se pudo validar la sesión de digitación.', 'err');
@@ -1677,17 +1859,26 @@
           estado.catalogo = res;
           estado.cacheAulas = {};
           sessionStorage.setItem(STORAGE_SESION, token);
-          if (estacionElegida) {
-            sessionStorage.setItem(STORAGE_ESTACION, estacionElegida);
-            qs('selEstacion').value = estacionElegida;
+          sessionStorage.setItem(STORAGE_SESION_ID, estado.huellaSesion);
+          estado.estacion=estacionElegida;
+          sessionStorage.setItem(STORAGE_ESTACION, estacionElegida);
+          estado.accesoTerminado=false;
+          recuperarHistorial();
+          clearTimeout(estado.temporizadorVigencia);
+          var restante=Date.parse(res.sesion.expiraEn)-Date.now();
+          if (restante>0) {
+            estado.temporizadorVigencia=setTimeout(caducarJornadaLocal,restante);
+            if (estado.temporizadorVigencia && estado.temporizadorVigencia.unref) estado.temporizadorVigencia.unref();
           }
+          qs('barraRecuperacionRed').classList.add('hidden');
+          qs('btnRecuperarEnvio').classList.remove('hidden');
+          qs('btnRecuperarEnvio').disabled=false;
 
           qs('lblInstitucion').textContent = (res.institucion && res.institucion.nombre) || 'I.E. N.° 22375 — Santa Rosa';
           qs('lblSubtituloSesion').textContent =
             (res.sesion.descripcionAula || 'Aula de Innovación') + ' · Sesión ' + res.sesion.sesionId + ' (vigente hasta ' + mostrarFechaLima(res.sesion.expiraEn) + ')';
           qs('chipConexionRed').classList.remove('hidden');
           actualizarEstadoRedUI();
-          qs('anioSesion').value=res.sesion.anioLectivo;
           qs('chipAnio').textContent = 'Año ' + res.sesion.anioLectivo;
           qs('chipAnio').classList.remove('hidden');
           qs('chipContadorEstacion').classList.remove('hidden');
@@ -1721,6 +1912,7 @@
       });
 
       qs('selEtapa').addEventListener('change', function () {
+        if (estado.catalogo.sesion.contextoFijo) { qs('selEtapa').value=estado.etapa; return; }
         var nuevo = qs('selEtapa').value;
         var ant = estado.etapa;
         protegerCambioContexto(
@@ -1731,6 +1923,7 @@
       });
 
       qs('selNivel').addEventListener('change', function () {
+        if (estado.catalogo.sesion.contextoFijo) { qs('selNivel').value=estado.nivel; return; }
         var nuevo = qs('selNivel').value;
         var ant = estado.nivel;
         protegerCambioContexto(
@@ -1761,6 +1954,7 @@
       });
 
       qs('selArea').addEventListener('change', function () {
+        if (estado.catalogo.sesion.contextoFijo) { qs('selArea').value=estado.areaCodigo; return; }
         var nuevo = qs('selArea').value;
         var ant = estado.areaCodigo;
         protegerCambioContexto(
@@ -1773,12 +1967,14 @@
         );
       });
 
-      qs('selEstacion').addEventListener('change', function () {
-        sessionStorage.setItem(STORAGE_ESTACION, qs('selEstacion').value);
+      qs('btnHistorial').addEventListener('click', function () {
+        estado.historialExpandido=!estado.historialExpandido;
+        pintarHistorial();
       });
 
       qs('selBloque').addEventListener('change',function(){
         var next=qs('selBloque').value,prev=estado.evaluacion && estado.evaluacion.bloqueId;
+        if (estado.catalogo.sesion.contextoFijo) { qs('selBloque').value=prev; return; }
         protegerCambioContexto('cambiar de bloque',function(){aplicarEvaluacionActiva(estado.instrumento,next);},function(){qs('selBloque').value=prev;});
       });
       qs('selEstudiante').addEventListener('change', function () {
@@ -1812,21 +2008,29 @@
       });
 
       qs('btnCambiarSesion').addEventListener('click', function () {
+        if (estado.guardando || estado.envioIncierto || tieneRespuestasSinGuardar()) {
+          mostrarAlerta('Termine de guardar o resuelva el envío pendiente antes de cambiar el acceso.','warn');
+          return;
+        }
         protegerCambioContexto('cerrar o cambiar la sesión en este equipo', function () {
           limpiarBorradorTemporal();
+          limpiarHistorialJornada();
+          clearTimeout(estado.temporizadorVigencia);
           estado.sesionToken = '';
           estado.huellaSesion = '';
           estado.catalogo = null;
           estado.cacheAulas = {};
           estado.respuestas = [];
           sessionStorage.removeItem(STORAGE_SESION);
+          sessionStorage.removeItem(STORAGE_SESION_ID);
           qs('vistaFormulario').classList.add('hidden');
           qs('chipConexionRed').classList.add('hidden');
           qs('chipAnio').classList.add('hidden');
           qs('chipContadorEstacion').classList.add('hidden');
           qs('btnCambiarSesion').classList.add('hidden');
           qs('vistaIngresoSesion').classList.remove('hidden');
-          qs('inputCodigoSesion').focus();
+          qs('inputEstacionInicial').value='';
+          qs('inputEstacionInicial').focus();
         });
       });
 
@@ -1878,7 +2082,7 @@
       /* Recuperación automática al restablecerse la conectividad de red */
       window.addEventListener('online', function () {
         actualizarEstadoRedUI();
-        if (estado.envioIncierto && !estado.guardando && estado.sesionToken) {
+        if (estado.envioIncierto && !estado.guardando && !estado.accesoTerminado && estado.sesionToken) {
           ejecutarTransmisionSegura(true);
         }
       });
@@ -1957,10 +2161,11 @@
       });
 
       /* Inicialización */
+      limpiarHistorialVencido();
+      mostrarReferenciaConciliacion();
       var estacionGuardada = sessionStorage.getItem(STORAGE_ESTACION);
       if (Array.from(qs('inputEstacionInicial').options).some(function (opt) { return opt.value === estacionGuardada; })) {
         qs('inputEstacionInicial').value = estacionGuardada;
-        qs('selEstacion').value = estacionGuardada;
       }
 
       asegurarTransporte(function (err) {
@@ -1975,7 +2180,12 @@
           var tokenInicial = destino.sesion || sessionStorage.getItem(STORAGE_SESION) || '';
           if (tokenInicial) {
             qs('inputCodigoSesion').value = tokenInicial;
-            iniciarSesionConToken(tokenInicial, qs('inputEstacionInicial').value, etapaSolicitada);
+            if (!destino.pedirEstacion || (estacionGuardada && tokenInicial===sessionStorage.getItem(STORAGE_SESION))) {
+              iniciarSesionConToken(tokenInicial, qs('inputEstacionInicial').value, etapaSolicitada);
+            } else {
+              qs('inputEstacionInicial').value='';
+              qs('inputEstacionInicial').focus();
+            }
           }
         }
         if (window.google.script.url && typeof window.google.script.url.getLocation === 'function') {
