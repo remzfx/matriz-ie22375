@@ -1,0 +1,2200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ECRE — Formulario de Digitación · I.E. N.° 22375 Santa Rosa</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --brand: #1e3a8a;
+      --brand-dark: #172554;
+      --accent-rosa: #9f1239;
+      --active-row: #eff6ff;
+      --active-border: #2563eb;
+      --opt-selected: #1d4ed8;
+      --blank-selected: #334155;
+      --ok: #047857;
+      --ok-bg: #ecfdf5;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --err: #b91c1c;
+      --err-bg: #fef2f2;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    .demo-banner {
+      display: none;
+      background: #7c2d12;
+      color: #ffedd5;
+      padding: 8px 16px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      text-align: center;
+      border-bottom: 2px solid #fdba74;
+    }
+    .demo-banner.visible { display: block; }
+    .demo-banner a { color: #fed7aa; text-decoration: underline; margin-left: 8px; }
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 16px 14px 56px;
+    }
+    .top-bar {
+      background: linear-gradient(135deg, var(--brand-dark) 0%, var(--brand) 75%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 18px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 4px solid var(--accent-rosa);
+    }
+    .top-bar h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+    }
+    .top-bar p {
+      margin: 2px 0 0;
+      font-size: 0.9rem;
+      color: #dbeafe;
+    }
+    .session-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .chip {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .btn {
+      min-height: 44px;
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .btn:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 3px solid #38bdf8;
+      outline-offset: 2px;
+    }
+    .btn:disabled { opacity: 0.58; cursor: not-allowed; }
+    .btn-primary { background: var(--brand); color: #ffffff; }
+    .btn-primary:hover:not(:disabled) { background: var(--brand-dark); }
+    .btn-success { background: var(--ok); color: #ffffff; }
+    .btn-success:hover:not(:disabled) { background: #065f46; }
+    .btn-outline { background: #ffffff; color: var(--ink); border-color: var(--border); }
+    .btn-outline:hover:not(:disabled) { background: var(--surface-alt); border-color: #94a3b8; }
+    .btn-ghost-light {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.3);
+      min-height: 40px;
+      padding: 6px 12px;
+      font-size: 0.84rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-top: 14px;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.05);
+    }
+    .session-gate {
+      max-width: 520px;
+      margin: 26px auto;
+    }
+    .alert-box {
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-top: 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .alert-ok { background: var(--ok-bg); color: #065f46; border-color: #6ee7b7; }
+    .alert-warn { background: var(--warn-bg); color: #92400e; border-color: #fcd34d; }
+    .alert-err { background: var(--err-bg); color: #991b1b; border-color: #fca5a5; }
+    .recovery-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: #fffbeb;
+      border: 2px solid #f59e0b;
+      color: #78350f;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .selectors-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .student-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #334155;
+      margin-bottom: 5px;
+    }
+    .field select, .field input {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .progress-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-top: 14px;
+    }
+    @media (min-width: 1024px) {
+      .progress-panel {
+        position: sticky;
+        top: 8px;
+        z-index: 20;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+      }
+    }
+    .progress-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .counters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .counter-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+    .pill-pending { background: #fef3c7; color: #92400e; }
+    .pill-pending.complete { background: #dcfce7; color: #166534; }
+    .pill-marked { background: #dbeafe; color: #1e40af; }
+    .pill-blank { background: #e2e8f0; color: #334155; }
+    .pill-draft { background: #f1f5f9; color: #475569; font-size: 0.76rem; }
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #2563eb, #059669);
+      transition: width 0.16s ease-out;
+    }
+    .kbd-help {
+      margin-top: 8px;
+      font-size: 0.81rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    kbd {
+      background: #f1f5f9;
+      border: 1px solid #94a3b8;
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .sheet-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .q-row {
+      display: grid;
+      grid-template-columns: 74px 1fr 132px;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      background: var(--surface);
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .q-row.active {
+      background: var(--active-row);
+      border: 2px solid var(--active-border);
+      padding: 9px 11px;
+    }
+    .q-num {
+      font-weight: 900;
+      font-size: 1rem;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .q-cursor {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: transparent;
+      display: inline-block;
+    }
+    .q-row.active .q-cursor { background: var(--active-border); }
+    .q-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .opt-btn {
+      min-width: 52px;
+      min-height: 44px;
+      padding: 6px 14px;
+      border-radius: 10px;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 0.98rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.1s;
+    }
+    .opt-btn:hover { border-color: #64748b; background: #f8fafc; }
+    .opt-btn[aria-pressed="true"].opt-letter {
+      background: var(--opt-selected);
+      border-color: var(--opt-selected);
+      color: #ffffff;
+    }
+    .opt-btn.opt-blank {
+      font-size: 0.85rem;
+      min-width: 108px;
+    }
+    .opt-btn[aria-pressed="true"].opt-blank {
+      background: var(--blank-selected);
+      border-color: var(--blank-selected);
+      color: #ffffff;
+    }
+    .opt-clear {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .opt-clear:hover { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .q-state {
+      text-align: right;
+      font-size: 0.8rem;
+      font-weight: 800;
+    }
+    .state-pendiente { color: #b45309; }
+    .state-marcada { color: #1d4ed8; }
+    .state-blanco { color: #475569; }
+    .submit-bar {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid #e2e8f0;
+    }
+    /* Modales accesibles */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-card {
+      background: #ffffff;
+      border-radius: 16px;
+      max-width: 600px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.28);
+    }
+    .modal-card h2 { margin: 0 0 8px; font-size: 1.22rem; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+      gap: 6px;
+      margin: 12px 0;
+      padding: 12px;
+      background: var(--surface-alt);
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      font-size: 0.82rem;
+    }
+    .summary-cell {
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      text-align: center;
+      font-weight: 700;
+    }
+    .summary-cell.is-blank {
+      background: #f1f5f9;
+      color: #475569;
+      border-style: dashed;
+    }
+    .retry-status {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .hidden { display: none !important; }
+    @media (max-width: 780px) {
+      .selectors-grid, .student-row { grid-template-columns: 1fr; }
+      .q-row {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      .q-state { text-align: left; }
+      .top-bar { padding: 14px 16px; }
+      .top-bar h1 { font-size: 1.22rem; }
+    }
+    .contexto-digitacion { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--muted); font-size:.87rem; margin:0 0 10px; }
+    .contexto-digitacion strong { color:var(--ink); }
+    .historial-estacion { padding:10px 14px; }
+    .historial-estacion h2 { font-size:.92rem; margin:0 0 4px; }
+    .historial-estacion ul { list-style:none; margin:5px 0; padding:0; font-size:.84rem; }
+    .historial-estacion li { padding:2px 0; overflow-wrap:anywhere; }
+    .historial-estacion .confirmado { color:#166534; font-weight:700; }
+    .historial-estacion button { min-height:36px; padding:4px 9px; }
+  </style>
+</head>
+<body>
+  <div id="demoBanner" class="demo-banner" role="region" aria-label="Aviso de entorno de demostración">
+    MODO DEMOSTRACIÓN — ESTUDIANTES Y EVALUACIONES FICTICIOS (Sin datos reales ni claves de calificación)
+    <a href="../index.html">Portal de demostración</a>
+  </div>
+
+  <main class="container">
+    <header class="top-bar">
+      <div>
+        <p id="lblInstitucion" style="margin:0;font-weight:700;font-size:0.84rem;color:#bfdbfe;">I.E. N.° 22375 — Santa Rosa</p>
+        <h1>ECRE — Hoja de Digitación de Respuestas</h1>
+        <p id="lblSubtituloSesion">Digitación de respuestas ECRE</p>
+      </div>
+      <div class="session-meta">
+        <span id="chipConexionRed" class="chip hidden">En línea</span>
+        <span id="chipAnio" class="chip hidden">Año —</span>
+        <span id="chipContadorEstacion" class="chip hidden">Registrados hoy: 0</span>
+        <button id="btnCambiarSesion" type="button" class="btn btn-ghost-light hidden">Cambiar sesión</button>
+      </div>
+    </header>
+
+    <!-- Acceso mediante autorización temporal de digitación -->
+    <section id="vistaIngresoSesion" class="card session-gate" aria-labelledby="tituloIngresoSesion">
+      <h2 id="tituloIngresoSesion" style="margin:0 0 6px;font-size:1.2rem;">Autorización de Sesión de Digitación</h2>
+      <p style="margin:0 0 16px;color:var(--muted);font-size:0.92rem;">
+        Ingrese el código temporal habilitado por el responsable ECRE. Soporta digitación simultánea local y envío único protegido.
+      </p>
+      <form id="formIngresoSesion">
+        <div class="field" style="margin-bottom:12px;">
+          <label for="inputCodigoSesion">Código temporal de sesión</label>
+          <input id="inputCodigoSesion" type="text" required autocomplete="off" spellcheck="false" placeholder="Ej. ECRE-A1B2C3-D4E5F6">
+        </div>
+        <div class="field" style="margin-bottom:16px;">
+          <label for="inputEstacionInicial">Equipo / Estación concurrente</label>
+          <select id="inputEstacionInicial" required>
+            <option value="PC-01">PC-01</option>
+          </select>
+        </div>
+        <button id="btnValidarSesion" type="submit" class="btn btn-primary" style="width:100%;">Habilitar formulario de digitación</button>
+      </form>
+      <div id="cajaDemoSesionRapida" class="hidden" style="margin-top:14px;padding:12px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;font-size:0.85rem;color:#9a3412;">
+        <strong>Demostración activa:</strong> Sesión sintética abierta lista:
+        <code id="codigoDemoSugerido">ECRE-DEMO01-AIP15</code>
+        <button id="btnUsarSesionDemo" type="button" class="btn btn-outline" style="min-height:36px;padding:4px 10px;margin-left:6px;font-size:0.82rem;">Usar código demo</button>
+      </div>
+    </section>
+
+    <div id="zonaMensajes" class="alert-box hidden" role="alert" aria-live="assertive"></div>
+    <div id="zonaExito" class="alert-box alert-ok hidden" role="status" aria-live="polite"></div>
+
+    <!-- Barra de recuperación segura ante corte de Internet o respuesta perdida -->
+    <div id="barraRecuperacionRed" class="recovery-bar hidden" role="status" aria-live="polite">
+      <div id="textoRecuperacionRed">
+        Se conservó temporalmente un examen pendiente tras una interrupción de conexión (sin almacenar datos personales sensibles).
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btnRecuperarEnvio" type="button" class="btn btn-primary" style="min-height:40px;padding:6px 14px;">Verificar y recuperar envío</button>
+      </div>
+    </div>
+
+    <!-- Formulario principal de digitación -->
+    <div id="vistaFormulario" class="hidden">
+      <section class="card" aria-label="Contexto de evaluación y estudiante">
+        <p id="contextoDigitacion" class="contexto-digitacion"><strong id="contextoJornada"></strong><span id="contextoInstrumento"></span><span id="contextoEstacion"></span></p>
+        <div class="selectors-grid">
+          <div class="field" id="campoEtapa"><label for="selEtapa">Etapa</label>
+            <select id="selEtapa"></select>
+          </div>
+          <div class="field" id="campoNivel">
+            <label for="selNivel">Nivel</label>
+            <select id="selNivel"></select>
+          </div>
+          <div class="field" id="campoArea">
+            <label for="selArea">Área</label>
+            <select id="selArea"></select>
+          </div>
+          <div class="field" id="campoGrado">
+            <label for="selGrado">Grado</label>
+            <select id="selGrado"></select>
+          </div>
+          <div class="field" id="campoSeccion">
+            <label for="selSeccion">Sección</label>
+            <select id="selSeccion"></select>
+          </div>
+          <div class="field hidden" id="campoBloque">
+            <label for="selBloque">Bloque</label><select id="selBloque"></select>
+          </div>
+        </div>
+
+        <div class="student-row">
+          <div class="field">
+            <label for="selEstudiante">Estudiante (filtrado por nivel, grado y sección)</label>
+            <select id="selEstudiante">
+              <option value="">— Seleccione apellidos y nombres —</option>
+            </select>
+          </div>
+          <div class="field" id="campoResumenEvaluacion">
+            <label>Evaluación activa</label>
+            <div id="resumenEvaluacionActiva" style="min-height:44px;padding:10px 12px;border-radius:10px;background:var(--surface-alt);border:1px solid #e2e8f0;font-size:0.88rem;font-weight:700;color:#334155;display:flex;align-items:center;">
+              Seleccione evaluación
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Barra de progreso y ayuda de teclado rápido -->
+      <section class="progress-panel" aria-label="Progreso de digitación">
+        <div class="progress-top">
+          <div class="counters" role="status" aria-live="polite">
+            <span id="pillPendientes" class="counter-pill pill-pending">Pendientes: 0</span>
+            <span id="pillMarcadas" class="counter-pill pill-marked">Alternativas: 0</span>
+            <span id="pillBlanco" class="counter-pill pill-blank">En blanco: 0</span>
+            <span id="textoProgreso" style="font-size:0.86rem;font-weight:700;color:var(--muted);">0 de 0 (0%)</span>
+            <span id="pillBorradorLocal" class="counter-pill pill-draft hidden">Respaldo temporal activo</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btnIrPendiente" type="button" class="btn btn-outline" style="min-height:38px;padding:6px 12px;font-size:0.84rem;">Ir a primera pendiente</button>
+            <button id="btnRevisarSuperior" type="button" class="btn btn-success" style="min-height:38px;padding:6px 14px;font-size:0.86rem;">Revisar y enviar</button>
+          </div>
+        </div>
+        <div id="barraProgreso" class="progress-track" role="progressbar" aria-label="Avance de preguntas registradas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="barraProgresoFill" class="progress-fill"></div>
+        </div>
+        <div class="kbd-help">
+          <span><strong>Atajos de teclado:</strong></span>
+          <span><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd> marcar y avanzar</span>
+          <span><kbd>Espacio</kbd> o <kbd>0</kbd> respuesta en blanco</span>
+          <span><kbd>↑</kbd> <kbd>↓</kbd> cambiar pregunta</span>
+          <span><kbd>Supr</kbd> dejar pendiente</span>
+          <span><kbd>Enter</kbd> revisar envío</span>
+        </div>
+      </section>
+
+      <section class="card historial-estacion" aria-labelledby="tituloHistorialEstacion">
+        <h2 id="tituloHistorialEstacion">Estudiantes registrados en esta estación</h2>
+        <p id="historialTotal" role="status"></p>
+        <ul id="historialLista"></ul>
+        <button id="btnHistorial" type="button" class="btn btn-outline hidden" aria-expanded="false" aria-controls="historialLista">Ver todos</button>
+      </section>
+
+      <!-- Hoja de respuestas -->
+      <section class="card" aria-labelledby="tituloHojaRespuestas">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h2 id="tituloHojaRespuestas" style="margin:0;font-size:1.1rem;">Hoja de Respuestas</h2>
+          <span id="indicadorPreguntaActiva" style="font-size:0.86rem;font-weight:700;color:var(--brand);">Pregunta activa: N.° 1</span>
+        </div>
+
+        <div id="contenedorPreguntas" class="sheet-list" tabindex="0" aria-label="Lista interactiva de preguntas del examen"></div>
+
+        <div class="submit-bar">
+          <button id="btnLimpiarHoja" type="button" class="btn btn-outline">Limpiar respuestas del estudiante actual</button>
+          <button id="btnRevisarEnviar" type="button" class="btn btn-success" style="min-width:240px;">Revisar y enviar respuestas</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Modal de confirmación de envío -->
+  <div id="modalConfirmarEnvio" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tituloModalConfirmar">
+    <div class="modal-card">
+      <h2 id="tituloModalConfirmar">Confirmar Envío Único de Hoja de Respuestas</h2>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:0.9rem;">
+        Todas las respuestas se transmitirán en una sola solicitud protegida con identificador único.
+      </p>
+      <div id="resumenDatosModal" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px;font-size:0.9rem;"></div>
+      <div id="grillaResumenRespuestas" class="summary-grid" aria-label="Resumen de respuestas marcadas"></div>
+      <div id="estadoReintentoModal" class="retry-status hidden" role="status" aria-live="polite"></div>
+      <div class="modal-actions">
+        <button id="btnVolverCorregir" type="button" class="btn btn-outline">Volver y corregir</button>
+        <button id="btnConfirmarGuardar" type="button" class="btn btn-success">Confirmar y guardar examen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de prevención de pérdida accidental de respuestas -->
+  <div id="modalCambioContexto" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tituloModalCambio">
+    <div class="modal-card">
+      <h2 id="tituloModalCambio">Respuestas sin guardar en pantalla</h2>
+      <p id="textoModalCambio" style="margin:0 0 12px;color:#334155;font-size:0.94rem;">
+        Tiene respuestas registradas que aún no han sido enviadas. Si cambia de evaluación, aula o sesión ahora, se descartarán las respuestas actuales.
+      </p>
+      <div class="modal-actions">
+        <button id="btnCancelarCambio" type="button" class="btn btn-primary">Continuar digitando</button>
+        <button id="btnAceptarDescarte" type="button" class="btn btn-outline" style="color:#991b1b;border-color:#fca5a5;">Descartar y cambiar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_SESION = 'ecre_digitacion_sesion_v1';
+      var STORAGE_SESION_ID = 'ecre_digitacion_id_v1';
+      var STORAGE_HISTORIAL = 'ecre_historial_estacion_v1:';
+      var STORAGE_CONCILIACION = 'ecre_conciliacion_v1:';
+      var STORAGE_ESTACION = 'ecre_digitacion_estacion_v1';
+      /* Respaldo temporal en sessionStorage: sin nombres, sin DNI, sin token plano y autolimpiado al confirmar */
+      var etapaSolicitada = '';
+      var STORAGE_BORRADOR_TEMP = 'ecre_digitacion_borrador_temp_v1';
+
+      var POLITICA_REINTENTOS_DEFECTO = {
+        maxIntentos: 5,
+        basesMs: [420, 950, 1900, 3400],
+        jitterMs: [480, 750, 1200, 1800]
+      };
+
+      var estado = {
+        sesionToken: '',
+        huellaSesion: '',
+        catalogo: null,
+        etapa: '',
+        nivel: '',
+        grado: '',
+        seccion: '',
+        areaCodigo: '',
+        evaluacion: null,
+        estudiantes: [],
+        cacheAulas: {},
+        estacion: '',
+        historial: [],
+        historialExpandido: false,
+        temporizadorVigencia: null,
+        accesoTerminado: false,
+        estudianteId: '',
+        respuestas: [],
+        preguntaActiva: 1,
+        solicitudId: '',
+        envioIncierto: false,
+        guardando: false,
+        solicitudesPorRespuestaMarcada: 0,
+        accionPendienteConfirmar: null
+      };
+
+      function qs(id) { return document.getElementById(id); }
+
+      function nuevoSolicitudId() {
+        var rnd = '';
+        if (window.crypto && window.crypto.getRandomValues) {
+          var arr = new Uint32Array(3);
+          window.crypto.getRandomValues(arr);
+          rnd = Array.prototype.map.call(arr, function (n) { return ('00000000' + n.toString(16)).slice(-8); }).join('');
+        } else {
+          rnd = Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2);
+        }
+        return ('SOL-' + Date.now().toString(36) + '-' + rnd.slice(0, 16)).toUpperCase();
+      }
+
+      function inicializarSelectoresEstacion() {
+        var sel = qs('inputEstacionInicial');
+        sel.textContent = '';
+        var elija=document.createElement('option');
+        elija.value=''; elija.textContent='Seleccione una estación';
+        elija.disabled=true;
+        sel.appendChild(elija);
+        for (var n=1;n<=40;n++) {
+          var opt = document.createElement('option');
+          opt.value = opt.textContent = 'PC-' + String(n).padStart(2,'0');
+          sel.appendChild(opt);
+        }
+        sel.value='PC-01';
+      }
+
+      function claveHistorial() {
+        return STORAGE_HISTORIAL + estado.huellaSesion + ':' + estado.estacion;
+      }
+
+      function pintarHistorial() {
+        var registros=estado.historial.filter(function(r){
+          return r.grado===estado.grado && r.seccion===estado.seccion &&
+            estado.evaluacion && r.evaluacionId===estado.evaluacion.evaluacionId && r.bloqueId===estado.evaluacion.bloqueId;
+        });
+        var lista=qs('historialLista');
+        lista.textContent='';
+        qs('historialTotal').textContent='Total de bloques confirmados en este grupo: '+registros.length;
+        (estado.historialExpandido ? registros : registros.slice(0,5)).forEach(function(r){
+          var item=document.createElement('li'), marca=document.createElement('strong');
+          marca.className='confirmado'; marca.textContent='✓ ';
+          item.appendChild(marca);
+          var detalle=document.createElement('span');
+          detalle.textContent=r.nombre+' · '+mostrarFechaLima(r.fecha)+' · '+r.grado+'.° '+r.seccion+' · '+r.bloque;
+          item.appendChild(detalle);
+          lista.appendChild(item);
+        });
+        qs('btnHistorial').classList.toggle('hidden',registros.length<=5);
+        qs('btnHistorial').setAttribute('aria-expanded',String(estado.historialExpandido));
+        qs('btnHistorial').textContent=estado.historialExpandido?'Ver últimos cinco':'Ver todos';
+        qs('chipContadorEstacion').textContent='Bloques confirmados: '+registros.length;
+      }
+
+      function limpiarHistorialVencido() {
+        try {
+          for (var i=sessionStorage.length-1;i>=0;i--) {
+            var k=sessionStorage.key(i);
+            if (!k || k.indexOf(STORAGE_HISTORIAL)!==0) continue;
+            try {
+              var r=JSON.parse(sessionStorage.getItem(k));
+              if (r && r.expiraMs>Date.now()) continue;
+            } catch (_) {}
+            sessionStorage.removeItem(k);
+          }
+        } catch (_) {}
+      }
+
+      function recuperarHistorial() {
+        limpiarHistorialVencido();
+        estado.historial=[];
+        estado.historialExpandido=false;
+        try {
+          var registro=JSON.parse(sessionStorage.getItem(claveHistorial()) || 'null');
+          if (registro && Array.isArray(registro.entradas)) estado.historial=registro.entradas;
+        } catch (_) {}
+      }
+
+      function limpiarHistorialJornada() {
+        estado.historial=[];
+        estado.historialExpandido=false;
+        try { sessionStorage.removeItem(claveHistorial()); } catch (_) {}
+        pintarHistorial();
+      }
+
+      function confirmadoEnEstacion(estudianteId) {
+        var ev=estado.evaluacion;
+        return ev && estado.historial.find(function(r){
+          return r.evaluacionId===ev.evaluacionId && r.bloqueId===ev.bloqueId && r.estudianteId===estudianteId;
+        });
+      }
+
+      function registrarRecibo(res, estudianteId, nombre) {
+        if (!estado.accesoTerminado && !confirmadoEnEstacion(estudianteId) && !estado.historial.some(function(r){return r.registroId===res.registroId;})) {
+          estado.historial.unshift({registroId:res.registroId,estudianteId:estudianteId,nombre:nombre,
+            fecha:res.fechaHoraServidor,grado:estado.grado,seccion:estado.seccion,evaluacionId:estado.evaluacion.evaluacionId,
+            bloqueId:estado.evaluacion.bloqueId,bloque:estado.evaluacion.nombre});
+          try {
+            sessionStorage.setItem(claveHistorial(), JSON.stringify({
+              expiraMs:Date.parse(estado.catalogo.sesion.expiraEn),entradas:estado.historial
+            }));
+          } catch (_) {
+            mostrarAlerta('El historial confirmado solo estará disponible mientras esta pestaña siga abierta.', 'warn');
+          }
+        }
+        pintarHistorial();
+      }
+
+      function jornadaTerminada(res) {
+        return res && (res.codigo==='SESION_CERRADA' || res.codigo==='SESION_EXPIRADA');
+      }
+
+      function claveConciliacion() {
+        return STORAGE_CONCILIACION + estado.huellaSesion + ':' + estado.solicitudId;
+      }
+
+      function mostrarReferenciaConciliacion() {
+        try {
+          var referencias=[];
+          for (var i=sessionStorage.length-1;i>=0;i--) {
+            var clave=sessionStorage.key(i);
+            if (!clave || clave.indexOf(STORAGE_CONCILIACION)!==0) continue;
+            var ref=JSON.parse(sessionStorage.getItem(clave) || 'null');
+            if (!ref || ref.expiraMs<=Date.now()) sessionStorage.removeItem(clave);
+            else if (!estado.huellaSesion || ref.sesionId===estado.huellaSesion) referencias.push(ref);
+          }
+          if (!referencias.length) return false;
+          qs('barraRecuperacionRed').classList.remove('hidden');
+          qs('btnRecuperarEnvio').classList.add('hidden');
+          qs('textoRecuperacionRed').textContent='Envíos sin confirmar. Entregue al PIP estas referencias: '+
+            referencias.map(function(ref){return ref.sesionId+' / '+ref.solicitudId;}).join(' · ')+
+            '. La consulta no reenvía respuestas.';
+          return true;
+        } catch (_) { return false; }
+      }
+
+      function guardarReferenciaConciliacion() {
+        if (!estado.huellaSesion || !estado.solicitudId) return;
+        try {
+          var clave=claveConciliacion();
+          if (sessionStorage.getItem(clave)) return;
+          sessionStorage.setItem(clave,JSON.stringify({sesionId:estado.huellaSesion,
+            solicitudId:estado.solicitudId,expiraMs:Date.now()+7*86400000}));
+        } catch (_) {}
+      }
+
+      function retirarReferenciaConciliacion() {
+        try { sessionStorage.removeItem(claveConciliacion()); } catch (_) {}
+      }
+
+      function caducarJornadaLocal() {
+        estado.accesoTerminado=true;
+        limpiarHistorialJornada();
+        actualizarBloqueoDigitacion();
+        if (estado.envioIncierto) {
+          guardarReferenciaConciliacion();
+          mostrarReferenciaConciliacion();
+        }
+      }
+
+      function politicaReintentos() {
+        var cfg = window.__ECRE_RETRY_CONFIG__;
+        if (cfg && typeof cfg === 'object') {
+          return {
+            maxIntentos: Number(cfg.maxIntentos) > 0 ? Number(cfg.maxIntentos) : POLITICA_REINTENTOS_DEFECTO.maxIntentos,
+            basesMs: Array.isArray(cfg.basesMs) ? cfg.basesMs : POLITICA_REINTENTOS_DEFECTO.basesMs,
+            jitterMs: Array.isArray(cfg.jitterMs) ? cfg.jitterMs : POLITICA_REINTENTOS_DEFECTO.jitterMs
+          };
+        }
+        return POLITICA_REINTENTOS_DEFECTO;
+      }
+
+      function calcularEsperaEscalonadaAleatoria(intentoFallido, sugerenciaServidorMs) {
+        var pol = politicaReintentos();
+        var idx = Math.min(Math.max(0, intentoFallido - 1), pol.basesMs.length - 1);
+        var base = Number(pol.basesMs[idx]) || 400;
+        if (Number(sugerenciaServidorMs) > base) base = Number(sugerenciaServidorMs);
+        var maxJitter = Number(pol.jitterMs[idx]);
+        if (isNaN(maxJitter)) maxJitter = 400;
+        var aleatorio = Math.floor(Math.random() * (maxJitter + 1));
+        return base + aleatorio;
+      }
+
+      function esFalloTransitorioOQuota(res, errRed) {
+        if (errRed) {
+          var msg = String(errRed.message || errRed || '').toLowerCase();
+          /* Incluye cuotas oficiales de Apps Script (30 ejecuciones simultáneas / invocaciones por minuto / red) */
+          if (msg.indexOf('metodo no disponible') !== -1 || msg.indexOf('función no disponible') !== -1) return false;
+          return true;
+        }
+        if (!res) return true;
+        if (res.ok === true) return false;
+        if (res.retryable === true) return true;
+        var cod = String(res.codigo || '').toUpperCase();
+        return cod === 'SERVIDOR_OCUPADO' || cod === 'ERROR_SERVIDOR' || cod === 'ERROR_ALMACENAMIENTO';
+      }
+
+      /* Respaldo temporal ante interrupciones de Internet: protege privacidad (cero nombres/DNI/tokens planos) */
+      function guardarBorradorTemporal() {
+        if (!estado.evaluacion || !estado.huellaSesion) return;
+        if (!tieneRespuestasSinGuardar() && !estado.envioIncierto) return;
+        try {
+          var expSesionMs = estado.catalogo && estado.catalogo.sesion && estado.catalogo.sesion.expiraEn
+            ? Date.parse(estado.catalogo.sesion.expiraEn)
+            : (Date.now() + 2 * 3600 * 1000);
+          var registroTemp = {
+            v: 1,
+            huellaSesion: estado.huellaSesion,
+            estacion: estado.estacion,
+            solicitudId: estado.solicitudId,
+            etapa: estado.etapa,
+            nivel: estado.nivel,
+            grado: estado.grado,
+            seccion: estado.seccion,
+            areaCodigo: estado.areaCodigo,
+            evaluacionId: estado.evaluacion.evaluacionId,
+            bloqueId:estado.evaluacion.bloqueId, bloqueVersion:estado.evaluacion.version, bloqueRevision:estado.evaluacion.revision,
+            estudianteId: qs('selEstudiante').value || estado.estudianteId || '',
+            respuestas: estado.respuestas.slice(),
+            envioIncierto: Boolean(estado.envioIncierto),
+            actualizadoMs: Date.now(),
+            expiraMs: Math.min(Date.now() + 2 * 3600 * 1000, expSesionMs || (Date.now() + 2 * 3600 * 1000))
+          };
+          if (estado.envioIncierto) guardarReferenciaConciliacion();
+          sessionStorage.setItem(claveBorradorEtapa(estado.etapa), JSON.stringify(registroTemp));
+          var pillDraft = qs('pillBorradorLocal');
+          if (pillDraft) pillDraft.classList.remove('hidden');
+        } catch (_) { mostrarAlerta('El navegador no pudo conservar el borrador. Mantenga abierta esta pestaña.', 'warn'); }
+      }
+
+      function claveBorradorEtapa(etapa) {
+        return STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion + ':' + etapa + ':' + estado.estacion;
+      }
+
+      function limpiarBorradorTemporal() {
+        estado.envioIncierto = false;
+        retirarReferenciaConciliacion();
+        try {
+          if (estado.huellaSesion) {
+            sessionStorage.removeItem(claveBorradorEtapa(estado.etapa));
+            [STORAGE_BORRADOR_TEMP, STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion,
+              STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion + ':' + estado.etapa].forEach(function(clave) {
+              var anterior = JSON.parse(sessionStorage.getItem(clave) || 'null');
+              if (anterior && anterior.huellaSesion === estado.huellaSesion && anterior.etapa === estado.etapa)
+                sessionStorage.removeItem(clave);
+            });
+          }
+        } catch (_) {}
+        var pillDraft = qs('pillBorradorLocal');
+        if (pillDraft) pillDraft.classList.add('hidden');
+        var barraRec = qs('barraRecuperacionRed');
+        if (barraRec) barraRec.classList.add('hidden');
+      }
+
+      function leerBorradorTemporalValido(etapa) {
+        if (!estado.huellaSesion) return null;
+        var candidatos = [STORAGE_BORRADOR_TEMP + ':' + estado.huellaSesion, STORAGE_BORRADOR_TEMP];
+        if (etapa) candidatos.unshift(claveBorradorEtapa(etapa));
+        for (var i=sessionStorage.length-1;i>=0;i--) {
+          var clave = sessionStorage.key(i);
+          if (clave && clave.indexOf(STORAGE_BORRADOR_TEMP + ':')===0 && candidatos.indexOf(clave)<0) candidatos.push(clave);
+        }
+        var mejor = null;
+        candidatos.forEach(function(clave) {
+          try {
+            var borrador = JSON.parse(sessionStorage.getItem(clave) || 'null');
+            if (!borrador) return;
+            if (Date.now() >= Number(borrador.expiraMs || 0)) { sessionStorage.removeItem(clave); return; }
+            if (borrador.huellaSesion !== estado.huellaSesion || (borrador.estacion && borrador.estacion!==estado.estacion) || (etapa && borrador.etapa !== etapa)) return;
+            if (!mejor || Number(borrador.actualizadoMs || 0) > Number(mejor.actualizadoMs || 0)) mejor = borrador;
+          } catch (_) {}
+        });
+        return mejor;
+      }
+
+      function mostrarFechaLima(valor) {
+        var fecha = new Date(valor);
+        if (!Number.isFinite(fecha.getTime())) return '—';
+        var fechaLima = new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',day:'2-digit',month:'2-digit',year:'numeric'}).format(fecha);
+        var horaLima = new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',hour:'numeric',minute:'2-digit',hour12:true}).format(fecha);
+        return fechaLima + ' — ' + horaLima.replace(/[\u00a0\u202f]/g,' ');
+      }
+
+      function leerHashParametros(hash) {
+        var p = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+        return {
+          sesion: (p.get('sesion') || '').trim(),
+          pedirEstacion:p.get('estacion')==='1',
+          etapa: (p.get('etapa') || '').trim().toUpperCase()
+        };
+      }
+
+      function esModoDemoPermitido() {
+        var params = new URLSearchParams(window.location.search || '');
+        var host = String(window.location.hostname || '').toLowerCase();
+        var enGoogle = host.indexOf('script.google.com') !== -1 || host.indexOf('googleusercontent.com') !== -1;
+        return params.get('demo') === '1' && !enGoogle && !(window.google && window.google.script && window.google.script.run);
+      }
+
+      function asegurarTransporte(cb) {
+        if (window.google && window.google.script && window.google.script.run) {
+          cb(null);
+          return;
+        }
+        if (!esModoDemoPermitido()) {
+          cb(new Error('Este formulario requiere ejecutarse desde Google Apps Script (o activar ?demo=1 para pruebas con datos ficticios).'));
+          return;
+        }
+        qs('demoBanner').classList.add('visible');
+        qs('cajaDemoSesionRapida').classList.remove('hidden');
+        var script = document.createElement('script');
+        script.src = '../demo/ecre-demo-bridge.js';
+        script.onload = function () {
+          if (window.__ECRE_DEMO_TOKEN_ACTIVO__) {
+            qs('codigoDemoSugerido').textContent = window.__ECRE_DEMO_TOKEN_ACTIVO__;
+          }
+          cb(null);
+        };
+        script.onerror = function () { cb(new Error('No se pudo inicializar el entorno de demostración.')); };
+        document.head.appendChild(script);
+      }
+
+      function llamarServidor(metodo, payload) {
+        return new Promise(function (resolve, reject) {
+          if (window.navigator && window.navigator.onLine === false) {
+            var offlineErr = new Error('Sin conexión a Internet en este momento.');
+            offlineErr.code = 'OFFLINE';
+            reject(offlineErr);
+            return;
+          }
+          if (!(window.google && window.google.script && window.google.script.run)) {
+            reject(new Error('Comunicación con Apps Script no disponible.'));
+            return;
+          }
+          var limite = setTimeout(function(){reject(new Error("No se recibió la confirmación a tiempo."));}, 30000);
+          var runner = window.google.script.run
+            .withSuccessHandler(function (res) { clearTimeout(limite); resolve(res); })
+            .withFailureHandler(function (err) { clearTimeout(limite); reject(err || new Error('Error de red o saturación temporal en Apps Script.')); });
+          if (typeof runner[metodo] !== 'function') {
+            clearTimeout(limite);
+            reject(new Error('Función no disponible: ' + metodo));
+            return;
+          }
+          runner[metodo](payload || {});
+        });
+      }
+
+      function mostrarAlerta(texto, tipo) {
+        var box = qs('zonaMensajes');
+        if (!texto) {
+          box.classList.add('hidden');
+          box.textContent = '';
+          return;
+        }
+        box.className = 'alert-box ' + (tipo === 'warn' ? 'alert-warn' : 'alert-err');
+        box.textContent = texto;
+        box.classList.remove('hidden');
+      }
+
+      function mostrarExito(texto) {
+        var box = qs('zonaExito');
+        if (!texto) {
+          box.classList.add('hidden');
+          box.textContent = '';
+          return;
+        }
+        box.textContent = texto;
+        box.classList.remove('hidden');
+      }
+
+      function actualizarEstadoRedUI() {
+        var chip = qs('chipConexionRed');
+        if (!chip) return;
+        var offline = window.navigator && window.navigator.onLine === false;
+        chip.textContent = offline ? 'Sin Internet (respaldo local)' : 'En línea';
+        chip.style.background = offline ? '#b45309' : 'rgba(255, 255, 255, 0.16)';
+      }
+
+      function tieneRespuestasSinGuardar() {
+        for (var i = 0; i < estado.respuestas.length; i++) {
+          if (estado.respuestas[i] !== null) return true;
+        }
+        return false;
+      }
+
+      function contarRespuestas() {
+        var total = estado.respuestas.length;
+        var marcadas = 0;
+        var blanco = 0;
+        var pendientes = 0;
+        for (var i = 0; i < total; i++) {
+          var v = estado.respuestas[i];
+          if (v === null || v === undefined || v === '') pendientes++;
+          else if (v === 'BLANCO') blanco++;
+          else marcadas++;
+        }
+        return { total: total, marcadas: marcadas, blanco: blanco, pendientes: pendientes, completadas: marcadas + blanco };
+      }
+
+      function protegerCambioContexto(descripcion, continuarFn, revertirFn) {
+        if (estado.guardando || estado.envioIncierto) {
+          if (estado.envioIncierto) mostrarAlerta('Verifique primero el envío pendiente.', 'warn');
+          if (typeof revertirFn === 'function') revertirFn();
+          return;
+        }
+        if (!tieneRespuestasSinGuardar() && !estado.envioIncierto) {
+          continuarFn();
+          return;
+        }
+        if (typeof revertirFn === 'function') revertirFn();
+        var conteo = contarRespuestas();
+        qs('textoModalCambio').textContent =
+          'Hay ' + conteo.completadas + ' respuesta(s) registrada(s) en la hoja actual sin confirmar en el servidor. Si continúa (' + descripcion + '), se descartará el respaldo temporal actual.';
+        estado.accionPendienteConfirmar = function () {
+          limpiarBorradorTemporal();
+          continuarFn();
+        };
+        qs('modalCambioContexto').classList.remove('hidden');
+        qs('btnCancelarCambio').focus();
+      }
+
+      function llenarSelect(selectEl, items, valorPreferido) {
+        selectEl.textContent = '';
+        items.forEach(function (it) {
+          var opt = document.createElement('option');
+          opt.value = it.value;
+          opt.textContent = it.label;
+          selectEl.appendChild(opt);
+        });
+        if (items.length === 0) return '';
+        var existe = items.some(function (it) { return it.value === valorPreferido; });
+        selectEl.value = existe ? valorPreferido : items[0].value;
+        return selectEl.value;
+      }
+
+      function evaluacionesCoincidentes(filtros) {
+        var lista = (estado.catalogo && estado.catalogo.evaluaciones) || [];
+        return lista.filter(function (ev) {
+          if (filtros.etapa && ev.etapa !== filtros.etapa) return false;
+          if (filtros.nivel && ev.nivel !== filtros.nivel) return false;
+          if (filtros.grado && ev.grado !== filtros.grado) return false;
+          if (filtros.seccion && ev.seccionesHabilitadas.indexOf('*') === -1 && ev.seccionesHabilitadas.indexOf(filtros.seccion) === -1) return false;
+          if (filtros.areaCodigo && ev.areaCodigo !== filtros.areaCodigo) return false;
+          return true;
+        });
+      }
+
+      async function sincronizarSelectoresCascada(etapaPreferida, conservarAulaSiPosible, prefOverrides) {
+        var cat = estado.catalogo;
+        if (!cat) return;
+
+        var etapasDisp = (cat.etapas || []).filter(function (et) {
+          return evaluacionesCoincidentes({ etapa: et.codigo }).length > 0;
+        }).map(function (et) {
+          return { value: et.codigo, label: et.nombre + (et.subtitulo ? (' — ' + et.subtitulo) : '') };
+        });
+        estado.etapa = llenarSelect(qs('selEtapa'), etapasDisp, (prefOverrides && prefOverrides.etapa) || etapaPreferida || estado.etapa);
+
+        var nivelesDisp = Object.keys(cat.niveles || {}).filter(function (nk) {
+          return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: nk }).length > 0;
+        }).map(function (nk) {
+          return { value: nk, label: cat.niveles[nk].nombre };
+        });
+        estado.nivel = llenarSelect(qs('selNivel'), nivelesDisp, (prefOverrides && prefOverrides.nivel) || estado.nivel);
+
+        var evalsAula = evaluacionesCoincidentes({
+          etapa: estado.etapa,
+          nivel: estado.nivel
+        });
+        var areasVistas = {};
+        var areasDisp = [];
+        evalsAula.forEach(function (ev) {
+          if (!areasVistas[ev.areaCodigo]) {
+            areasVistas[ev.areaCodigo] = true;
+            areasDisp.push({ value: ev.areaCodigo, label: ev.areaNombre });
+          }
+        });
+        estado.areaCodigo = llenarSelect(qs('selArea'), areasDisp, (prefOverrides && prefOverrides.areaCodigo) || estado.areaCodigo);
+
+        var defNivel = (cat.niveles && cat.niveles[estado.nivel]) || { grados: [] };
+        var gradosDisp = (defNivel.grados || []).filter(function (g) {
+          return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: estado.nivel, areaCodigo:estado.areaCodigo, grado: g.grado }).length > 0;
+        }).map(function (g) {
+          return { value: g.grado, label: g.etiqueta };
+        }).sort(function(a,b){return Number(a.value)-Number(b.value);});
+        var gradoPrev = (prefOverrides && prefOverrides.grado) || (conservarAulaSiPosible ? estado.grado : '');
+        estado.grado = llenarSelect(qs('selGrado'), gradosDisp, gradoPrev);
+
+        var objGrado = (defNivel.grados || []).find(function (g) { return g.grado === estado.grado; }) || { secciones: [] };
+        var seccionesDisp = (objGrado.secciones || []).filter(function (sec) {
+          return evaluacionesCoincidentes({ etapa: estado.etapa, nivel: estado.nivel, areaCodigo:estado.areaCodigo, grado: estado.grado, seccion: sec }).length > 0;
+        }).map(function (sec) {
+          return { value: sec, label: sec === 'ÚNICA' ? 'Sección Única' : ('Sección ' + sec) };
+        }).sort(function(a,b){return a.value.localeCompare(b.value,'es-PE');});
+        var secPrev = (prefOverrides && prefOverrides.seccion) || (conservarAulaSiPosible ? estado.seccion : '');
+        estado.seccion = llenarSelect(qs('selSeccion'), seccionesDisp, secPrev);
+
+        var evActiva = evaluacionesCoincidentes({
+          etapa: estado.etapa,
+          nivel: estado.nivel,
+          grado: estado.grado,
+          seccion: estado.seccion,
+          areaCodigo: estado.areaCodigo
+        })[0] || null;
+
+        var fija=Boolean(cat.sesion.contextoFijo);
+        ['Etapa','Nivel','Area','ResumenEvaluacion'].forEach(function(c){
+          qs('campo'+c).classList.toggle('hidden',fija);
+        });
+        qs('campoGrado').classList.toggle('hidden',fija && gradosDisp.length===1);
+        qs('campoSeccion').classList.toggle('hidden',fija && seccionesDisp.length===1);
+        qs('contextoJornada').textContent=[cat.sesion.anioLectivo,estado.etapa,defNivel.nombre,
+          fija && gradosDisp.length===1 ? estado.grado+'.°' : '',
+          fija && seccionesDisp.length===1 ? 'Sección '+estado.seccion : ''].filter(Boolean).join(' · ');
+        qs('contextoEstacion').textContent='Estación '+estado.estacion;
+        estado.historialExpandido=false;
+        aplicarEvaluacionActiva(evActiva, prefOverrides && prefOverrides.bloqueId);
+        await cargarEstudiantesAula();
+      }
+
+      function aplicarEvaluacionActiva(ev, preferido) {
+        estado.instrumento = ev;
+        var bloques = ev && ev.bloques || [];
+        var fija=Boolean(estado.catalogo && estado.catalogo.sesion.contextoFijo);
+        qs('campoBloque').classList.toggle('hidden', fija || bloques.length < 2);
+        var id = llenarSelect(qs('selBloque'), bloques.map(function(b){return {value:b.bloqueId,label:b.nombre+' · '+b.cantidadPreguntas+' preguntas'};}), preferido);
+        var bloque = bloques.find(function(b){return b.bloqueId===id;});
+        ev = bloque ? Object.assign({}, ev, bloque) : null;
+        estado.evaluacion = ev;
+        qs('contextoInstrumento').textContent=ev && fija ? ev.areaNombre+' · '+ev.nombre+' · '+ev.cantidadPreguntas+' preguntas' : '';
+        pintarHistorial();
+        var resumenEl = qs('resumenEvaluacionActiva');
+        if (!ev) {
+          estado.respuestas = [];
+          estado.preguntaActiva = 1;
+          resumenEl.textContent = 'No hay evaluación habilitada para esta combinación.';
+          renderizarHoja();
+          actualizarIndicadores();
+          return;
+        }
+        resumenEl.textContent = ev.areaNombre + ' · ' + ev.nombre + ' · ' + ev.cantidadPreguntas + ' preguntas (' + ev.alternativas.join(', ') + (ev.permiteBlanco ? ' + En blanco' : '') + ')';
+        estado.respuestas = new Array(ev.cantidadPreguntas).fill(null);
+        estado.preguntaActiva = 1;
+        estado.solicitudId = nuevoSolicitudId();
+        estado.envioIncierto = false;
+        renderizarHoja();
+        actualizarIndicadores();
+        poblarOpcionesEstudiantesDOM();
+      }
+
+      function poblarOpcionesEstudiantesDOM() {
+        var sel = qs('selEstudiante');
+        var valorActual = estado.estudianteId || '';
+        sel.textContent = '';
+        var optBase = document.createElement('option');
+        optBase.value = '';
+        optBase.textContent = estado.estudiantes.length > 0
+          ? ('— Seleccione estudiante (' + estado.estudiantes.length + ' en el aula) —')
+          : '— Sin estudiantes activos registrados en esta aula —';
+        sel.appendChild(optBase);
+
+        estado.estudiantes.forEach(function (est, idx) {
+          var opt = document.createElement('option');
+          opt.value = est.estudianteId;
+          opt.disabled = Boolean(confirmadoEnEstacion(est.estudianteId));
+          var marcaLocal = opt.disabled ? ' ✓ Bloque registrado' : '';
+          opt.textContent = (idx + 1) + '. ' + est.nombreCompleto + marcaLocal;
+          sel.appendChild(opt);
+        });
+        sel.disabled = estado.estudiantes.length === 0;
+        if (valorActual && estado.estudiantes.some(function (e) { return e.estudianteId === valorActual; })) {
+          sel.value = valorActual;
+        } else {
+          sel.value = '';
+          estado.estudianteId = '';
+        }
+        actualizarBloqueoDigitacion();
+      }
+
+      async function cargarEstudiantesAula() {
+        var sel = qs('selEstudiante');
+        estado.estudianteId = '';
+        actualizarBloqueoDigitacion();
+
+        if (!estado.nivel || !estado.grado || !estado.seccion) {
+          sel.textContent = '';
+          var optIncompleto = document.createElement('option');
+          optIncompleto.value = '';
+          optIncompleto.textContent = '— Seleccione nivel, grado y sección —';
+          sel.appendChild(optIncompleto);
+          sel.disabled = true;
+          return;
+        }
+
+        var claveAula = [estado.huellaSesion, estado.nivel, estado.grado, estado.seccion].join('|');
+        estado.estudiantes = [];
+        if (Array.isArray(estado.cacheAulas[claveAula])) {
+          estado.estudiantes = estado.cacheAulas[claveAula];
+          poblarOpcionesEstudiantesDOM();
+          return;
+        }
+
+        sel.textContent = '';
+        var optCarga = document.createElement('option');
+        optCarga.value = '';
+        optCarga.textContent = 'Cargando estudiantes del aula…';
+        sel.appendChild(optCarga);
+        sel.disabled = true;
+
+        try {
+          var res = await llamarServidor('ecreListarEstudiantesDigitacion', {
+            sesionToken: estado.sesionToken,
+            nivel: estado.nivel,
+            grado: estado.grado,
+            seccion: estado.seccion
+          });
+          if (claveAula !== [estado.huellaSesion, estado.nivel, estado.grado, estado.seccion].join('|')) return;
+          if (!res || !res.ok) {
+            sel.textContent = '';
+            var optErr = document.createElement('option');
+            optErr.value = '';
+            optErr.textContent = '— No disponible —';
+            sel.appendChild(optErr);
+            if (jornadaTerminada(res)) caducarJornadaLocal();
+            mostrarAlerta((res && res.mensaje) || 'No se pudo cargar el listado del aula.', 'err');
+            return;
+          }
+          estado.estudiantes = res.estudiantes || [];
+          estado.cacheAulas[claveAula] = estado.estudiantes;
+          poblarOpcionesEstudiantesDOM();
+        } catch (err) {
+          sel.textContent = '';
+          var optFallo = document.createElement('option');
+          optFallo.value = '';
+          optFallo.textContent = '— Error al cargar estudiantes —';
+          sel.appendChild(optFallo);
+          mostrarAlerta(err.message || 'Error al consultar estudiantes del aula.', 'err');
+        }
+      }
+
+      function renderizarHoja() {
+        var cont = qs('contenedorPreguntas');
+        cont.textContent = '';
+        var ev = estado.evaluacion;
+        if (!ev) return;
+
+        for (var i = 0; i < ev.cantidadPreguntas; i++) {
+          (function (indice) {
+            var numPregunta = indice + 1;
+            var fila = document.createElement('div');
+            fila.className = 'q-row' + (estado.preguntaActiva === numPregunta ? ' active' : '');
+            fila.setAttribute('data-pregunta', String(numPregunta));
+            fila.addEventListener('click', function (e) {
+              if (estado.estudianteId && (e.target === fila || e.target.classList.contains('q-num') || e.target.classList.contains('q-state'))) {
+                activarPregunta(numPregunta, false);
+              }
+            });
+
+            var colNum = document.createElement('div');
+            colNum.className = 'q-num';
+            var cursor = document.createElement('span');
+            cursor.className = 'q-cursor';
+            cursor.setAttribute('aria-hidden', 'true');
+            var txtNum = document.createElement('span');
+            txtNum.textContent = 'P. ' + numPregunta;
+            colNum.appendChild(cursor);
+            colNum.appendChild(txtNum);
+
+            var colOpts = document.createElement('div');
+            colOpts.className = 'q-options';
+            colOpts.setAttribute('role', 'group');
+            colOpts.setAttribute('aria-label', 'Pregunta ' + numPregunta);
+
+            ev.alternativas.forEach(function (letra) {
+              var btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'opt-btn opt-letter';
+              btn.setAttribute('data-valor', letra);
+              btn.setAttribute('aria-pressed', estado.respuestas[indice] === letra ? 'true' : 'false');
+              btn.textContent = letra;
+              btn.addEventListener('click', function () {
+                marcarRespuesta(numPregunta, letra, true);
+              });
+              colOpts.appendChild(btn);
+            });
+
+            if (ev.permiteBlanco) {
+              var btnBlanco = document.createElement('button');
+              btnBlanco.type = 'button';
+              btnBlanco.className = 'opt-btn opt-blank';
+              btnBlanco.setAttribute('data-valor', 'BLANCO');
+              btnBlanco.setAttribute('aria-pressed', estado.respuestas[indice] === 'BLANCO' ? 'true' : 'false');
+              btnBlanco.textContent = 'En blanco';
+              btnBlanco.addEventListener('click', function () {
+                marcarRespuesta(numPregunta, 'BLANCO', true);
+              });
+              colOpts.appendChild(btnBlanco);
+            }
+
+            var btnLimpiar = document.createElement('button');
+            btnLimpiar.type = 'button';
+            btnLimpiar.className = 'opt-clear';
+            btnLimpiar.title = 'Dejar pregunta ' + numPregunta + ' como pendiente';
+            btnLimpiar.setAttribute('aria-label', 'Dejar pregunta ' + numPregunta + ' pendiente');
+            btnLimpiar.textContent = '↺';
+            btnLimpiar.addEventListener('click', function () {
+              marcarRespuesta(numPregunta, null, false);
+            });
+            colOpts.appendChild(btnLimpiar);
+
+            var colEstado = document.createElement('div');
+            colEstado.className = 'q-state state-pendiente';
+            colEstado.id = 'estadoPregunta_' + numPregunta;
+            colEstado.textContent = 'Pendiente';
+
+            fila.appendChild(colNum);
+            fila.appendChild(colOpts);
+            fila.appendChild(colEstado);
+            cont.appendChild(fila);
+            actualizarFilaDOM(numPregunta);
+          })(i);
+        }
+        actualizarBloqueoDigitacion();
+      }
+
+      function actualizarBloqueoDigitacion() {
+        qs('contenedorPreguntas').querySelectorAll('button').forEach(function(btn) {
+          btn.disabled = !estado.estudianteId || estado.accesoTerminado;
+        });
+      }
+
+      function actualizarFilaDOM(numPregunta) {
+        var fila = qs('contenedorPreguntas').querySelector('[data-pregunta="' + numPregunta + '"]');
+        if (!fila) return;
+        var val = estado.respuestas[numPregunta - 1];
+        fila.querySelectorAll('.opt-btn').forEach(function (btn) {
+          var bVal = btn.getAttribute('data-valor');
+          btn.setAttribute('aria-pressed', val === bVal ? 'true' : 'false');
+        });
+        var estEl = qs('estadoPregunta_' + numPregunta);
+        if (!estEl) return;
+        if (val === null || val === undefined) {
+          estEl.className = 'q-state state-pendiente';
+          estEl.textContent = 'Pendiente';
+          fila.setAttribute('data-estado', 'pendiente');
+        } else if (val === 'BLANCO') {
+          estEl.className = 'q-state state-blanco';
+          estEl.textContent = 'En blanco';
+          fila.setAttribute('data-estado', 'blanco');
+        } else {
+          estEl.className = 'q-state state-marcada';
+          estEl.textContent = 'Marcada: ' + val;
+          fila.setAttribute('data-estado', 'marcada');
+        }
+      }
+
+      function activarPregunta(numPregunta, hacerScroll) {
+        if (!estado.evaluacion) return;
+        var total = estado.evaluacion.cantidadPreguntas;
+        var destino = Math.max(1, Math.min(total, numPregunta));
+        var anterior = estado.preguntaActiva;
+        estado.preguntaActiva = destino;
+
+        var cont = qs('contenedorPreguntas');
+        var filaAnt = cont.querySelector('[data-pregunta="' + anterior + '"]');
+        if (filaAnt) filaAnt.classList.remove('active');
+        var filaNueva = cont.querySelector('[data-pregunta="' + destino + '"]');
+        if (filaNueva) {
+          filaNueva.classList.add('active');
+          if (hacerScroll && typeof filaNueva.scrollIntoView === 'function') {
+            filaNueva.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+        qs('indicadorPreguntaActiva').textContent = 'Pregunta activa: N.° ' + destino + ' de ' + total;
+      }
+
+      /* Digitación 100 % local en navegador: cero llamadas al servidor por alternativa marcada */
+      function marcarRespuesta(numPregunta, valor, avanzarAutomatico) {
+        if (!estado.evaluacion || !estado.estudianteId || estado.guardando || estado.accesoTerminado || confirmadoEnEstacion(estado.estudianteId)) return;
+        if (estado.envioIncierto) {
+          mostrarAlerta('Existe un envío pendiente de verificación por corte de red. Use «Verificar y recuperar envío» antes de modificar las respuestas.', 'warn');
+          return;
+        }
+        mostrarExito('');
+        mostrarAlerta('');
+        estado.respuestas[numPregunta - 1] = valor;
+        actualizarFilaDOM(numPregunta);
+        actualizarIndicadores();
+        if (tieneRespuestasSinGuardar()) guardarBorradorTemporal();
+        else limpiarBorradorTemporal();
+
+        if (avanzarAutomatico && numPregunta < estado.evaluacion.cantidadPreguntas) {
+          activarPregunta(numPregunta + 1, true);
+        } else {
+          activarPregunta(numPregunta, false);
+        }
+      }
+
+      function actualizarIndicadores() {
+        var c = contarRespuestas();
+        var pct = c.total > 0 ? Math.round((c.completadas / c.total) * 100) : 0;
+
+        var pillPend = qs('pillPendientes');
+        if (c.total > 0 && c.pendientes === 0) {
+          pillPend.className = 'counter-pill pill-pending complete';
+          pillPend.textContent = '0 pendientes · Lista';
+        } else {
+          pillPend.className = 'counter-pill pill-pending';
+          pillPend.textContent = 'Pendientes: ' + c.pendientes;
+        }
+        qs('pillMarcadas').textContent = 'Alternativas: ' + c.marcadas;
+        qs('pillBlanco').textContent = 'En blanco: ' + c.blanco;
+        qs('textoProgreso').textContent = c.completadas + ' de ' + c.total + ' (' + pct + '%)';
+        qs('barraProgreso').setAttribute('aria-valuenow', String(pct));
+        qs('barraProgresoFill').style.width = pct + '%';
+      }
+
+      function irAPrimeraPendiente() {
+        for (var i = 0; i < estado.respuestas.length; i++) {
+          if (estado.respuestas[i] === null) {
+            activarPregunta(i + 1, true);
+            qs('contenedorPreguntas').focus();
+            return i + 1;
+          }
+        }
+        return 0;
+      }
+
+      function abrirModalConfirmacion() {
+        if (estado.guardando) return;
+        if (estado.accesoTerminado) {
+          mostrarAlerta('La jornada terminó. Solicite ayuda al PIP antes de iniciar otro envío.', 'warn');
+          return;
+        }
+        mostrarAlerta('');
+        if (!estado.evaluacion) {
+          mostrarAlerta('Seleccione una evaluación habilitada.', 'err');
+          return;
+        }
+        var estId = qs('selEstudiante').value;
+        if (!estId) {
+          mostrarAlerta('Seleccione el estudiante antes de revisar y enviar la hoja.', 'warn');
+          qs('selEstudiante').focus();
+          return;
+        }
+        /* Prevención local inmediata de doble envío ya confirmado en esta estación */
+        var previo=confirmadoEnEstacion(estId);
+        if (previo) {
+          mostrarAlerta('Este bloque ya está confirmado en esta estación. Seleccione al siguiente estudiante.','warn');
+          return;
+        }
+
+        var c = contarRespuestas();
+        if (c.pendientes > 0) {
+          var prim = irAPrimeraPendiente();
+          mostrarAlerta(
+            'Quedan ' + c.pendientes + ' pregunta(s) pendiente(s) (primera pendiente: P. ' + prim + '). Si el estudiante no marcó alternativa en papel, elija explícitamente «En blanco».',
+            'warn'
+          );
+          return;
+        }
+
+        var estObj = estado.estudiantes.find(function (x) { return x.estudianteId === estId; });
+        var nombreEst = estObj ? estObj.nombreCompleto : estId;
+        var datosEl = qs('resumenDatosModal');
+        datosEl.textContent = '';
+        var lineas = [
+          'Estudiante: ' + nombreEst,
+          'Evaluación: ' + estado.etapa + ' · ' + (qs('selNivel').options[qs('selNivel').selectedIndex] || {}).text + ' · ' + estado.grado + '.° ' + estado.seccion + ' · ' + estado.evaluacion.areaNombre,
+          'Bloque: ' + estado.evaluacion.nombre + ' · Versión ' + estado.evaluacion.version,
+          'Resumen: ' + c.total + ' preguntas (' + c.marcadas + ' con alternativa, ' + c.blanco + ' explícitamente en blanco)'
+        ];
+        lineas.forEach(function (txt) {
+          var div = document.createElement('div');
+          div.style.marginBottom = '4px';
+          div.style.fontWeight = '700';
+          div.textContent = txt;
+          datosEl.appendChild(div);
+        });
+
+        var grilla = qs('grillaResumenRespuestas');
+        grilla.textContent = '';
+        estado.respuestas.forEach(function (r, idx) {
+          var cell = document.createElement('div');
+          cell.className = 'summary-cell' + (r === 'BLANCO' ? ' is-blank' : '');
+          cell.textContent = (idx + 1) + ': ' + (r === 'BLANCO' ? 'Blanco' : r);
+          grilla.appendChild(cell);
+        });
+
+        qs('estadoReintentoModal').classList.add('hidden');
+        qs('estadoReintentoModal').textContent = '';
+        qs('modalConfirmarEnvio').classList.remove('hidden');
+        qs('btnConfirmarGuardar').focus();
+      }
+
+      function esperarMs(ms) {
+        return new Promise(function (r) { setTimeout(r, ms); });
+      }
+
+      function esConfirmacionEfectivaValida(res, payloadEsperado) {
+        return Boolean(
+          res &&
+          res.ok === true &&
+          typeof res.registroId === 'string' &&
+          res.registroId.trim().length > 0 &&
+          typeof res.fechaHoraServidor === 'string' &&
+          res.fechaHoraServidor.trim().length > 0 &&
+          res.solicitudId === payloadEsperado.solicitudId &&
+          res.bloqueId === payloadEsperado.bloqueId && res.bloqueVersion === payloadEsperado.bloqueVersion && res.bloqueRevision === payloadEsperado.bloqueRevision &&
+          res.evaluacionId === payloadEsperado.evaluacionId &&
+          res.estudianteId === payloadEsperado.estudianteId
+        );
+      }
+
+      function finalizarAlmacenamientoConfirmado(res, estId) {
+        var estObj = estado.estudiantes.find(function (x) { return x.estudianteId === estId; });
+        var nombreGuardado = estObj ? estObj.nombreCompleto : estId;
+        registrarRecibo(res, estId, nombreGuardado);
+
+        /* Limpieza inmediata del respaldo temporal y de la hoja tras confirmación efectiva */
+        limpiarBorradorTemporal();
+        estado.estudianteId = '';
+        poblarOpcionesEstudiantesDOM();
+        qs('selEstudiante').value = '';
+        estado.respuestas = new Array(estado.evaluacion.cantidadPreguntas).fill(null);
+        estado.solicitudId = nuevoSolicitudId();
+        estado.preguntaActiva = 1;
+        renderizarHoja();
+        actualizarIndicadores();
+
+        mostrarAlerta('');
+        var sufijoRec = res.idempotentReplay ? ' (confirmación recuperada sin duplicar registro)' : '';
+        mostrarExito(
+          'Examen almacenado correctamente para ' + nombreGuardado +
+          ' · Bloque: ' + estado.evaluacion.nombre + ' · Registro: ' + res.registroId + sufijoRec +
+          ' · Recibido: ' + mostrarFechaLima(res.fechaHoraServidor) +
+          '. Formulario listo para el siguiente estudiante de la misma aula.'
+        );
+        qs('selEstudiante').focus();
+      }
+
+      async function ejecutarTransmisionSegura(esRecuperacionManual) {
+        if (estado.guardando || estado.accesoTerminado || !estado.evaluacion) return;
+        var estId = qs('selEstudiante').value || estado.estudianteId;
+        if (!estId || confirmadoEnEstacion(estId)) return;
+
+        /* Bloqueo síncrono contra doble envío */
+        estado.guardando = true;
+        qs('btnConfirmarGuardar').disabled = true;
+        qs('btnVolverCorregir').disabled = true;
+        qs('btnRevisarEnviar').disabled = true;
+        qs('btnRevisarSuperior').disabled = true;
+        if (qs('btnRecuperarEnvio')) qs('btnRecuperarEnvio').disabled = true;
+        qs('btnConfirmarGuardar').textContent = 'Almacenando en servidor…';
+
+        var payload = {
+          sesionToken: estado.sesionToken,
+          solicitudId: estado.solicitudId,
+          evaluacionId: estado.evaluacion.evaluacionId,
+            bloqueId:estado.evaluacion.bloqueId, bloqueVersion:estado.evaluacion.version, bloqueRevision:estado.evaluacion.revision,
+          etapa: estado.etapa,
+          nivel: estado.nivel,
+          grado: estado.grado,
+          seccion: estado.seccion,
+          areaCodigo: estado.areaCodigo,
+          estudianteId: estId,
+          anioLectivo:estado.catalogo.sesion.anioLectivo,
+          estacion: estado.estacion,
+          respuestas: estado.respuestas.slice()
+        };
+
+        /* Resguardar antes de transmitir por si ocurre corte abrupto de red o cierre de conexión */
+        var verificarPrimeroEnServidor = Boolean(estado.envioIncierto || esRecuperacionManual);
+        estado.envioIncierto = true;
+        guardarBorradorTemporal();
+
+        var pol = politicaReintentos();
+        var ultimoResultado = null;
+        var ultimoErrorRed = null;
+        var huboIncertidumbreTransporte = verificarPrimeroEnServidor;
+        var boxRetry = qs('estadoReintentoModal');
+
+        for (var intento = 1; intento <= pol.maxIntentos; intento++) {
+          try {
+            /* Si hubo respuesta perdida previa, consultar primero sin tomar LockService */
+            if (huboIncertidumbreTransporte) {
+              try {
+                var verif = await llamarServidor('ecreVerificarSolicitudDigitacion', payload);
+                if (verif && verif.ok && verif.encontrado && esConfirmacionEfectivaValida(verif, payload)) {
+                  ultimoResultado = verif;
+                  ultimoErrorRed = null;
+                  break;
+                }
+                if (verif && verif.ok === false && !esFalloTransitorioOQuota(verif, null)) {
+                  ultimoResultado = verif;
+                  ultimoErrorRed = null;
+                  huboIncertidumbreTransporte = jornadaTerminada(verif);
+                  break;
+                }
+              } catch (_) {
+                /* Si el endpoint de verificación no está accesible aún, continuar con reintento idempotente */
+              }
+            }
+
+            ultimoResultado = await llamarServidor('ecreGuardarRespuestasDigitacion', payload);
+            ultimoErrorRed = null;
+
+            if (ultimoResultado && ultimoResultado.codigo === 'ERROR_ALMACENAMIENTO') huboIncertidumbreTransporte = true;
+            if (esConfirmacionEfectivaValida(ultimoResultado, payload)) {
+              huboIncertidumbreTransporte = false;
+              break;
+            }
+            if (ultimoResultado && ultimoResultado.ok === true) { huboIncertidumbreTransporte = true; ultimoResultado = null; }
+            if (!esFalloTransitorioOQuota(ultimoResultado, null)) {
+              huboIncertidumbreTransporte = huboIncertidumbreTransporte && jornadaTerminada(ultimoResultado);
+              break;
+            }
+          } catch (err) {
+            ultimoErrorRed = err;
+            ultimoResultado = null;
+            /* Un error de transporte después de invocar implica que el servidor pudo haber escrito la fila */
+            if (!err || err.code !== 'OFFLINE') {
+              huboIncertidumbreTransporte = true;
+            }
+          }
+
+          if (intento < pol.maxIntentos) {
+            var esperaMs = calcularEsperaEscalonadaAleatoria(
+              intento,
+              ultimoResultado && ultimoResultado.sugerirEsperaMs
+            );
+            if (boxRetry) {
+              boxRetry.classList.remove('hidden');
+              boxRetry.textContent =
+                'Alta concurrencia o interrupción momentánea. Reintentando de forma segura con código idempotente (intento ' +
+                (intento + 1) + ' de ' + pol.maxIntentos + ')…';
+            }
+            await esperarMs(esperaMs);
+          }
+        }
+
+        estado.guardando = false;
+        qs('btnConfirmarGuardar').disabled = false;
+        qs('btnVolverCorregir').disabled = false;
+        qs('btnRevisarEnviar').disabled = false;
+        qs('btnRevisarSuperior').disabled = false;
+        if (qs('btnRecuperarEnvio')) qs('btnRecuperarEnvio').disabled = false;
+        qs('btnConfirmarGuardar').textContent = 'Confirmar y guardar examen';
+        if (boxRetry) boxRetry.classList.add('hidden');
+        qs('modalConfirmarEnvio').classList.add('hidden');
+
+        /* Regla crítica: cero confirmaciones falsas de almacenamiento */
+        if (!esConfirmacionEfectivaValida(ultimoResultado, payload)) {
+          estado.envioIncierto = huboIncertidumbreTransporte;
+          if (!estado.envioIncierto) retirarReferenciaConciliacion();
+          qs('barraRecuperacionRed').classList.add('hidden');
+          guardarBorradorTemporal();
+
+          if (huboIncertidumbreTransporte || ultimoErrorRed) {
+            qs('barraRecuperacionRed').classList.remove('hidden');
+            qs('textoRecuperacionRed').textContent =
+              'Las respuestas permanecen resguardadas localmente en esta pestaña. En cuanto se restablezca la conexión o baje la saturación, pulse «Verificar y recuperar envío» (no se duplicará el examen).';
+          }
+
+          if (jornadaTerminada(ultimoResultado)) {
+            caducarJornadaLocal();
+            qs('btnRecuperarEnvio').disabled=true;
+          }
+
+          var msg = ultimoResultado && ultimoResultado.mensaje
+            ? ultimoResultado.mensaje
+            : (ultimoErrorRed && ultimoErrorRed.message
+              ? ('Interrupción de red o saturación temporal: ' + ultimoErrorRed.message + ' Sus respuestas siguen protegidas en pantalla.')
+              : 'No se pudo confirmar el almacenamiento efectivo en el servidor. Sus respuestas siguen protegidas en pantalla.');
+          mostrarExito('');
+          mostrarAlerta(msg, 'err');
+          return;
+        }
+
+        finalizarAlmacenamientoConfirmado(ultimoResultado, estId);
+      }
+
+      async function confirmarYGuardarExamen() {
+        await ejecutarTransmisionSegura(false);
+      }
+
+      async function restaurarBorradorSiCorresponde(etapa) {
+        var borrador = leerBorradorTemporalValido(etapa);
+        if (!borrador) return;
+
+        await sincronizarSelectoresCascada(borrador.etapa, true, {
+          etapa: borrador.etapa,
+          nivel: borrador.nivel,
+          grado: borrador.grado,
+          seccion: borrador.seccion,
+          bloqueId: borrador.bloqueId || 'GENERAL',
+          areaCodigo: borrador.areaCodigo
+        });
+
+        var mismoContexto = ['etapa','nivel','grado','seccion','areaCodigo'].every(function(k){ return estado[k] === borrador[k]; });
+        var alumnoVigente = estado.estudiantes.some(function(e){return e.estudianteId === borrador.estudianteId;});
+        if (!mismoContexto || !alumnoVigente || !estado.evaluacion || estado.evaluacion.evaluacionId !== borrador.evaluacionId || estado.evaluacion.bloqueId !== (borrador.bloqueId || 'GENERAL') || (borrador.bloqueId && estado.evaluacion.revision !== borrador.bloqueRevision) ||
+            !Array.isArray(borrador.respuestas) || borrador.respuestas.length !== estado.evaluacion.cantidadPreguntas) {
+          qs('vistaFormulario').classList.add('hidden');
+          qs('vistaIngresoSesion').classList.remove('hidden');
+          mostrarAlerta('Borrador conservado. Verifique la conexión y vuelva a validar la sesión para recuperar el mismo examen y estudiante.', 'warn');
+          return;
+        }
+
+        estado.solicitudId = borrador.solicitudId;
+        if (confirmadoEnEstacion(borrador.estudianteId)) {
+          limpiarBorradorTemporal();
+          return;
+        }
+        estado.respuestas = borrador.respuestas.slice();
+        estado.envioIncierto = Boolean(borrador.envioIncierto);
+        if (borrador.estudianteId && estado.estudiantes.some(function (e) { return e.estudianteId === borrador.estudianteId; })) {
+          estado.estudianteId = borrador.estudianteId;
+          qs('selEstudiante').value = borrador.estudianteId;
+        }
+        renderizarHoja();
+        actualizarIndicadores();
+        qs('pillBorradorLocal').classList.remove('hidden');
+
+        if (estado.envioIncierto) {
+          qs('barraRecuperacionRed').classList.remove('hidden');
+          qs('textoRecuperacionRed').textContent =
+            'Se restauró un envío pendiente cuya respuesta de red se perdió previamente. Pulse «Verificar y recuperar envío» para confirmar si ya quedó grabado o reenviarlo sin duplicados.';
+        }
+      }
+
+      async function iniciarSesionConToken(token, estacionElegida, etapaPreferida) {
+        if (!/^PC-(0[1-9]|[1-3][0-9]|40)$/.test(estacionElegida)) return;
+        mostrarAlerta('');
+        mostrarExito('');
+        qs('btnValidarSesion').disabled = true;
+        try {
+          var res = await llamarServidor('ecreValidarSesionDigitacion', { sesionToken: token });
+          if (!res || !res.ok) {
+            var anterior=token===sessionStorage.getItem(STORAGE_SESION) && sessionStorage.getItem(STORAGE_SESION_ID);
+            if (token===sessionStorage.getItem(STORAGE_SESION) && jornadaTerminada(res)) {
+              sessionStorage.removeItem(STORAGE_SESION);
+              sessionStorage.removeItem(STORAGE_SESION_ID);
+            }
+            if (jornadaTerminada(res)) {
+              if (anterior) sessionStorage.removeItem(STORAGE_HISTORIAL+anterior+':'+estacionElegida);
+              if (estado.huellaSesion) caducarJornadaLocal();
+              mostrarReferenciaConciliacion();
+            }
+            qs('vistaFormulario').classList.add('hidden');
+            qs('vistaIngresoSesion').classList.remove('hidden');
+            mostrarAlerta((res && res.mensaje) || 'No se pudo validar la sesión de digitación.', 'err');
+            return;
+          }
+
+          if (etapaPreferida && (!(res.etapas || []).some(function(e){return e.codigo === etapaPreferida;}) ||
+              !(res.evaluaciones || []).some(function(e){return e.etapa === etapaPreferida;}))) {
+            qs('vistaFormulario').classList.add('hidden');
+            qs('vistaIngresoSesion').classList.remove('hidden');
+            mostrarAlerta('No hay una evaluación habilitada para ' + etapaPreferida +
+              ' en esta sesión. Use un código autorizado para la etapa solicitada.', 'warn');
+            return;
+          }
+
+          estado.sesionToken = token;
+          estado.huellaSesion = res.sesion.sesionId;
+          estado.catalogo = res;
+          estado.cacheAulas = {};
+          sessionStorage.setItem(STORAGE_SESION, token);
+          sessionStorage.setItem(STORAGE_SESION_ID, estado.huellaSesion);
+          estado.estacion=estacionElegida;
+          sessionStorage.setItem(STORAGE_ESTACION, estacionElegida);
+          estado.accesoTerminado=false;
+          recuperarHistorial();
+          clearTimeout(estado.temporizadorVigencia);
+          var restante=Date.parse(res.sesion.expiraEn)-Date.now();
+          if (restante>0) {
+            estado.temporizadorVigencia=setTimeout(caducarJornadaLocal,restante);
+            if (estado.temporizadorVigencia && estado.temporizadorVigencia.unref) estado.temporizadorVigencia.unref();
+          }
+          qs('barraRecuperacionRed').classList.add('hidden');
+          qs('btnRecuperarEnvio').classList.remove('hidden');
+          qs('btnRecuperarEnvio').disabled=false;
+
+          qs('lblInstitucion').textContent = (res.institucion && res.institucion.nombre) || 'I.E. N.° 22375 — Santa Rosa';
+          qs('lblSubtituloSesion').textContent =
+            (res.sesion.descripcionAula || 'Aula de Innovación') + ' · Sesión ' + res.sesion.sesionId + ' (vigente hasta ' + mostrarFechaLima(res.sesion.expiraEn) + ')';
+          qs('chipConexionRed').classList.remove('hidden');
+          actualizarEstadoRedUI();
+          qs('chipAnio').textContent = 'Año ' + res.sesion.anioLectivo;
+          qs('chipAnio').classList.remove('hidden');
+          qs('chipContadorEstacion').classList.remove('hidden');
+          qs('btnCambiarSesion').classList.remove('hidden');
+
+          qs('vistaIngresoSesion').classList.add('hidden');
+          qs('vistaFormulario').classList.remove('hidden');
+
+          await sincronizarSelectoresCascada(etapaPreferida || '', false, null);
+          await restaurarBorradorSiCorresponde(etapaPreferida);
+        } catch (err) {
+          mostrarAlerta(err.message || 'Error al validar sesión en el servidor.', 'err');
+        } finally {
+          qs('btnValidarSesion').disabled = false;
+        }
+      }
+
+      /* Eventos de interfaz */
+      inicializarSelectoresEstacion();
+
+      qs('formIngresoSesion').addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var codigo = String(qs('inputCodigoSesion').value || '').trim();
+        var est = qs('inputEstacionInicial').value;
+        iniciarSesionConToken(codigo, est, etapaSolicitada);
+      });
+
+      qs('btnUsarSesionDemo').addEventListener('click', function () {
+        qs('inputCodigoSesion').value = qs('codigoDemoSugerido').textContent.trim();
+        qs('inputCodigoSesion').focus();
+      });
+
+      qs('selEtapa').addEventListener('change', function () {
+        if (estado.catalogo.sesion.contextoFijo) { qs('selEtapa').value=estado.etapa; return; }
+        var nuevo = qs('selEtapa').value;
+        var ant = estado.etapa;
+        protegerCambioContexto(
+          'cambiar de etapa',
+          function () { estado.etapa = nuevo; sincronizarSelectoresCascada(nuevo, true, null); },
+          function () { qs('selEtapa').value = ant; }
+        );
+      });
+
+      qs('selNivel').addEventListener('change', function () {
+        if (estado.catalogo.sesion.contextoFijo) { qs('selNivel').value=estado.nivel; return; }
+        var nuevo = qs('selNivel').value;
+        var ant = estado.nivel;
+        protegerCambioContexto(
+          'cambiar de nivel',
+          function () { estado.nivel = nuevo; sincronizarSelectoresCascada(estado.etapa, false, null); },
+          function () { qs('selNivel').value = ant; }
+        );
+      });
+
+      qs('selGrado').addEventListener('change', function () {
+        var nuevo = qs('selGrado').value;
+        var ant = estado.grado;
+        protegerCambioContexto(
+          'cambiar de grado',
+          function () { estado.grado = nuevo; sincronizarSelectoresCascada(estado.etapa, true, null); },
+          function () { qs('selGrado').value = ant; }
+        );
+      });
+
+      qs('selSeccion').addEventListener('change', function () {
+        var nuevo = qs('selSeccion').value;
+        var ant = estado.seccion;
+        protegerCambioContexto(
+          'cambiar de sección',
+          function () { estado.seccion = nuevo; sincronizarSelectoresCascada(estado.etapa, true, null); },
+          function () { qs('selSeccion').value = ant; }
+        );
+      });
+
+      qs('selArea').addEventListener('change', function () {
+        if (estado.catalogo.sesion.contextoFijo) { qs('selArea').value=estado.areaCodigo; return; }
+        var nuevo = qs('selArea').value;
+        var ant = estado.areaCodigo;
+        protegerCambioContexto(
+          'cambiar de área evaluada',
+          function () {
+            estado.areaCodigo = nuevo;
+            sincronizarSelectoresCascada(estado.etapa,true,null);
+          },
+          function () { qs('selArea').value = ant; }
+        );
+      });
+
+      qs('btnHistorial').addEventListener('click', function () {
+        estado.historialExpandido=!estado.historialExpandido;
+        pintarHistorial();
+      });
+
+      qs('selBloque').addEventListener('change',function(){
+        var next=qs('selBloque').value,prev=estado.evaluacion && estado.evaluacion.bloqueId;
+        if (estado.catalogo.sesion.contextoFijo) { qs('selBloque').value=prev; return; }
+        protegerCambioContexto('cambiar de bloque',function(){aplicarEvaluacionActiva(estado.instrumento,next);},function(){qs('selBloque').value=prev;});
+      });
+      qs('selEstudiante').addEventListener('change', function () {
+        if (estado.guardando) {
+          qs('selEstudiante').value = estado.estudianteId;
+          return;
+        }
+        if (estado.envioIncierto) {
+          qs('selEstudiante').value = estado.estudianteId;
+          mostrarAlerta('Primero resuelva el envío pendiente de recuperación antes de cambiar de estudiante.', 'warn');
+          return;
+        }
+        var nuevo=qs('selEstudiante').value, anterior=estado.estudianteId;
+        if (anterior && nuevo!==anterior && tieneRespuestasSinGuardar()) {
+          protegerCambioContexto('cambiar de estudiante',function(){
+            aplicarEvaluacionActiva(estado.instrumento,estado.evaluacion.bloqueId);
+            estado.estudianteId=nuevo;qs('selEstudiante').value=nuevo;
+            actualizarBloqueoDigitacion();
+          },function(){qs('selEstudiante').value=anterior;});
+          return;
+        }
+        estado.estudianteId = nuevo;
+        actualizarBloqueoDigitacion();
+        mostrarExito('');
+        mostrarAlerta('');
+        guardarBorradorTemporal();
+        if (estado.estudianteId && estado.evaluacion) {
+          activarPregunta(1, false);
+          qs('contenedorPreguntas').focus();
+        }
+      });
+
+      qs('btnCambiarSesion').addEventListener('click', function () {
+        if (estado.guardando || estado.envioIncierto || tieneRespuestasSinGuardar()) {
+          mostrarAlerta('Termine de guardar o resuelva el envío pendiente antes de cambiar el acceso.','warn');
+          return;
+        }
+        protegerCambioContexto('cerrar o cambiar la sesión en este equipo', function () {
+          limpiarBorradorTemporal();
+          limpiarHistorialJornada();
+          clearTimeout(estado.temporizadorVigencia);
+          estado.sesionToken = '';
+          estado.huellaSesion = '';
+          estado.catalogo = null;
+          estado.cacheAulas = {};
+          estado.respuestas = [];
+          sessionStorage.removeItem(STORAGE_SESION);
+          sessionStorage.removeItem(STORAGE_SESION_ID);
+          qs('vistaFormulario').classList.add('hidden');
+          qs('chipConexionRed').classList.add('hidden');
+          qs('chipAnio').classList.add('hidden');
+          qs('chipContadorEstacion').classList.add('hidden');
+          qs('btnCambiarSesion').classList.add('hidden');
+          qs('vistaIngresoSesion').classList.remove('hidden');
+          qs('inputEstacionInicial').value='';
+          qs('inputEstacionInicial').focus();
+        });
+      });
+
+      qs('btnLimpiarHoja').addEventListener('click', function () {
+        protegerCambioContexto('limpiar todas las respuestas marcadas', function () {
+          if (!estado.evaluacion) return;
+          limpiarBorradorTemporal();
+          estado.respuestas = new Array(estado.evaluacion.cantidadPreguntas).fill(null);
+          estado.solicitudId = nuevoSolicitudId();
+          estado.preguntaActiva = 1;
+          renderizarHoja();
+          actualizarIndicadores();
+          mostrarAlerta('');
+        });
+      });
+
+      qs('btnIrPendiente').addEventListener('click', function () {
+        var p = irAPrimeraPendiente();
+        if (!p) mostrarExito('Todas las preguntas de esta hoja ya cuentan con respuesta o marca en blanco.');
+      });
+
+      qs('btnRecuperarEnvio').addEventListener('click', function () {
+        ejecutarTransmisionSegura(true);
+      });
+
+      qs('btnRevisarSuperior').addEventListener('click', abrirModalConfirmacion);
+      qs('btnRevisarEnviar').addEventListener('click', abrirModalConfirmacion);
+
+      qs('btnVolverCorregir').addEventListener('click', function () {
+        if (estado.guardando) return;
+        qs('modalConfirmarEnvio').classList.add('hidden');
+        qs('contenedorPreguntas').focus();
+      });
+
+      qs('btnConfirmarGuardar').addEventListener('click', confirmarYGuardarExamen);
+
+      qs('btnCancelarCambio').addEventListener('click', function () {
+        estado.accionPendienteConfirmar = null;
+        qs('modalCambioContexto').classList.add('hidden');
+      });
+
+      qs('btnAceptarDescarte').addEventListener('click', function () {
+        var fn = estado.accionPendienteConfirmar;
+        estado.accionPendienteConfirmar = null;
+        qs('modalCambioContexto').classList.add('hidden');
+        if (typeof fn === 'function') fn();
+      });
+
+      /* Recuperación automática al restablecerse la conectividad de red */
+      window.addEventListener('online', function () {
+        actualizarEstadoRedUI();
+        if (estado.envioIncierto && !estado.guardando && !estado.accesoTerminado && estado.sesionToken) {
+          ejecutarTransmisionSegura(true);
+        }
+      });
+
+      window.addEventListener('offline', function () {
+        actualizarEstadoRedUI();
+        guardarBorradorTemporal();
+      });
+
+      /* Digitación rápida por teclado */
+      document.addEventListener('keydown', function (ev) {
+        if (qs('vistaFormulario').classList.contains('hidden')) return;
+        if (!qs('modalCambioContexto').classList.contains('hidden')) {
+          if (ev.key === 'Escape') qs('btnCancelarCambio').click();
+          return;
+        }
+        if (!qs('modalConfirmarEnvio').classList.contains('hidden')) {
+          if (ev.key === 'Escape' && !estado.guardando) qs('btnVolverCorregir').click();
+          return;
+        }
+        if (estado.guardando) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+
+        var tag = ev.target && ev.target.tagName ? ev.target.tagName.toUpperCase() : '';
+        if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (!estado.evaluacion || !estado.estudianteId) return;
+
+        var keyUpper = String(ev.key || '').toUpperCase();
+        if (estado.evaluacion.alternativas.indexOf(keyUpper) !== -1) {
+          ev.preventDefault();
+          marcarRespuesta(estado.preguntaActiva, keyUpper, true);
+          return;
+        }
+        if ((ev.key === ' ' || ev.key === '0') && estado.evaluacion.permiteBlanco) {
+          ev.preventDefault();
+          marcarRespuesta(estado.preguntaActiva, 'BLANCO', true);
+          return;
+        }
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          activarPregunta(estado.preguntaActiva + 1, true);
+          return;
+        }
+        if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') {
+          ev.preventDefault();
+          activarPregunta(estado.preguntaActiva - 1, true);
+          return;
+        }
+        if (ev.key === 'Home') {
+          ev.preventDefault();
+          activarPregunta(1, true);
+          return;
+        }
+        if (ev.key === 'End') {
+          ev.preventDefault();
+          activarPregunta(estado.evaluacion.cantidadPreguntas, true);
+          return;
+        }
+        if (ev.key === 'Backspace' || ev.key === 'Delete') {
+          ev.preventDefault();
+          marcarRespuesta(estado.preguntaActiva, null, false);
+          return;
+        }
+        if (ev.key === 'Enter' && tag !== 'BUTTON') {
+          ev.preventDefault();
+          abrirModalConfirmacion();
+        }
+      });
+
+      window.addEventListener('beforeunload', function (ev) {
+        if (tieneRespuestasSinGuardar() || estado.envioIncierto) {
+          guardarBorradorTemporal();
+          ev.preventDefault();
+          ev.returnValue = '';
+        }
+      });
+
+      /* Inicialización */
+      limpiarHistorialVencido();
+      mostrarReferenciaConciliacion();
+      var estacionGuardada = sessionStorage.getItem(STORAGE_ESTACION);
+      if (Array.from(qs('inputEstacionInicial').options).some(function (opt) { return opt.value === estacionGuardada; })) {
+        qs('inputEstacionInicial').value = estacionGuardada;
+      }
+
+      asegurarTransporte(function (err) {
+        if (err) {
+          mostrarAlerta(err.message, 'err');
+          return;
+        }
+        function abrirDesdeHash(hash) {
+          var destino = leerHashParametros(hash);
+          etapaSolicitada = destino.etapa;
+          if (etapaSolicitada) qs('tituloIngresoSesion').textContent = 'Validar sesión para ' + etapaSolicitada;
+          var tokenInicial = destino.sesion || sessionStorage.getItem(STORAGE_SESION) || '';
+          if (tokenInicial) {
+            qs('inputCodigoSesion').value = tokenInicial;
+            if (!destino.pedirEstacion || (estacionGuardada && tokenInicial===sessionStorage.getItem(STORAGE_SESION))) {
+              iniciarSesionConToken(tokenInicial, qs('inputEstacionInicial').value, etapaSolicitada);
+            } else {
+              qs('inputEstacionInicial').value='';
+              qs('inputEstacionInicial').focus();
+            }
+          }
+        }
+        if (window.google.script.url && typeof window.google.script.url.getLocation === 'function') {
+          window.google.script.url.getLocation(function(ubicacion){abrirDesdeHash(ubicacion.hash);});
+        } else {
+          abrirDesdeHash(window.location.hash);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
