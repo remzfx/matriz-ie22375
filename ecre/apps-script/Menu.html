@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ECRE — Menú Principal · I.E. N.° 22375 Santa Rosa</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --brand: #1e3a8a;
+      --brand-dark: #172554;
+      --accent-rosa: #9f1239;
+      --entrada: #0369a1;
+      --entrada-bg: #f0f9ff;
+      --proceso: #b45309;
+      --proceso-bg: #fffbeb;
+      --salida: #047857;
+      --salida-bg: #ecfdf5;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --radius: 14px;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    .demo-banner {
+      display: none;
+      background: #7c2d12;
+      color: #ffedd5;
+      padding: 8px 16px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-align: center;
+      border-bottom: 2px solid #fdba74;
+    }
+    .demo-banner.visible { display: block; }
+    .demo-banner a { color: #fed7aa; text-decoration: underline; margin-left: 8px; }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+    .inst-header {
+      background: linear-gradient(135deg, var(--brand-dark) 0%, var(--brand) 65%, #1d4ed8 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 24px 24px 20px;
+      box-shadow: 0 10px 25px rgba(30, 58, 138, 0.18);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 4px solid var(--accent-rosa);
+    }
+    .inst-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .inst-school {
+      margin: 8px 0 2px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .inst-title {
+      margin: 0;
+      font-size: 2.1rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+    }
+    .inst-subtitle {
+      margin: 4px 0 0;
+      font-size: 1rem;
+      color: #dbeafe;
+      font-weight: 500;
+    }
+    .year-box {
+      background: rgba(15, 23, 42, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 210px;
+    }
+    .year-box label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #bfdbfe;
+      font-weight: 700;
+    }
+    .year-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .year-controls input {
+      width: 96px;
+      min-height: 44px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 1rem;
+      font-weight: 800;
+      text-align: center;
+      padding: 6px 8px;
+    }
+    .btn {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    .btn:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid #38bdf8;
+      outline-offset: 2px;
+    }
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-light {
+      background: #ffffff;
+      color: var(--brand-dark);
+    }
+    .btn-light:hover:not(:disabled) { background: #eff6ff; }
+    .btn-primary {
+      background: var(--brand);
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--brand-dark); }
+    .btn-outline {
+      background: #ffffff;
+      color: var(--ink);
+      border-color: var(--border);
+    }
+    .btn-outline:hover:not(:disabled) { background: var(--surface-alt); border-color: #94a3b8; }
+    .btn-danger {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+    .status-strip {
+      margin-top: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: #e0f2fe;
+      color: #075985;
+    }
+    .status-pill.warn { background: #fef3c7; color: #92400e; }
+    .status-pill.error { background: #fee2e2; color: #991b1b; }
+    .auth-card {
+      max-width: 480px;
+      margin: 28px auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+    .auth-card h2 { margin: 0 0 8px; font-size: 1.25rem; }
+    .auth-card p { margin: 0 0 16px; color: var(--muted); font-size: 0.92rem; }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #334155;
+    }
+    .field input, .field select {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+      background: #ffffff;
+      color: var(--ink);
+    }
+    .section-heading {
+      margin: 26px 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .section-heading h2 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .section-heading span {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .stage-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .stage-card.entrada { border-top: 6px solid var(--entrada); }
+    .stage-card.proceso { border-top: 6px solid var(--proceso); }
+    .stage-card.salida { border-top: 6px solid var(--salida); }
+    .stage-tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .entrada .stage-tag { background: var(--entrada-bg); color: var(--entrada); }
+    .proceso .stage-tag { background: var(--proceso-bg); color: var(--proceso); }
+    .salida .stage-tag { background: var(--salida-bg); color: var(--salida); }
+    .stage-title {
+      margin: 10px 0 4px;
+      font-size: 1.4rem;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+    }
+    .stage-desc {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+      font-weight: 600;
+    }
+    .selector-jornada[aria-pressed="true"] { background:var(--brand-dark); color:#fff; }
+    .jornada-grupos { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
+    .jornadas-lista { overflow-x:auto; }
+    @media (max-width:600px) {
+      .jornadas-lista .sessions-table, .jornadas-lista tbody, .jornadas-lista tr { display:block; width:100%; }
+      .jornadas-lista thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      .jornadas-lista td { display:block; overflow-wrap:anywhere; }
+      .jornadas-lista td[data-etiqueta]::before { content:attr(data-etiqueta); display:block; font-weight:700; }
+    }
+
+    .stage-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--surface-alt);
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.85rem;
+    }
+    .stage-metrics strong {
+      display: block;
+      font-size: 1.15rem;
+      color: var(--ink);
+    }
+    .stage-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .stage-actions .btn { flex: 1 1 auto; }
+    .secondary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .sec-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .sec-card.pending {
+      background: #f8fafc;
+      border-style: dashed;
+    }
+    .sec-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .sec-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .sec-desc {
+      margin: 6px 0 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .badge-pending {
+      white-space: nowrap;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .badge-active {
+      white-space: nowrap;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #dcfce7;
+      color: #166534;
+    }
+    .workspace-panel {
+      margin-top: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .workspace-panel h3 {
+      margin: 0 0 6px;
+      font-size: 1.1rem;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .token-result {
+      margin-top: 14px;
+      background: #ecfdf5;
+      border: 1px solid #6ee7b7;
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: none;
+    }
+    .token-result.visible { display: block; }
+    .token-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 1.15rem;
+      font-weight: 800;
+      background: #ffffff;
+      border: 1px solid #10b981;
+      padding: 6px 12px;
+      border-radius: 8px;
+      display: inline-block;
+      margin: 6px 0;
+      color: #065f46;
+    }
+    .sessions-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 0.88rem;
+    }
+    .sessions-table th, .sessions-table td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .sessions-table th {
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+    }
+    .hidden { display: none !important; }
+    @media (max-width: 900px) {
+      .stage-grid, .secondary-grid { grid-template-columns: 1fr; }
+      .inst-header { padding: 18px 16px; }
+      .inst-title { font-size: 1.75rem; }
+      .year-box { width: 100%; }
+      .sessions-table { display: block; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div id="demoBanner" class="demo-banner" role="region" aria-label="Aviso de entorno de demostración">
+    ENTORNO DE DEMOSTRACIÓN — DATOS SINTÉTICOS FICTICIOS (Sin conexión a padrón ni Google Sheets institucional real)
+    <a href="../index.html">Portal de demostración</a>
+  </div>
+
+  <main class="container">
+    <header class="inst-header">
+      <div>
+        <span class="inst-badge">MÓDULO INSTITUCIONAL INDEPENDIENTE</span>
+        <p id="instNombre" class="inst-school">I.E. N.° 22375 — Santa Rosa</p>
+        <h1 id="instTitulo" class="inst-title">ECRE</h1>
+        <p id="instSubtitulo" class="inst-subtitle">Evaluación Censal Regional de Estudiantes</p>
+      </div>
+      <div class="year-box">
+        <label for="inputAnioLectivo">Año académico configurable</label>
+        <div class="year-controls">
+          <input id="inputAnioLectivo" type="number" min="2024" max="2100" step="1" value="2026" aria-label="Año académico">
+          <button id="btnGuardarAnio" type="button" class="btn btn-light" disabled>Aplicar</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="status-strip" role="status" aria-live="polite">
+      <div>
+        <span id="estadoConexionBadge" class="status-pill warn">Verificando autorización…</span>
+        <span id="estadoMensaje" style="margin-left:8px;">Conectando con el servicio ECRE…</span>
+      </div>
+      <div id="resumenTotales" class="hidden" style="font-weight:600;color:#334155;"></div>
+    </div>
+
+    <!-- Vista de acceso administrativo separado de digitación -->
+    <section id="panelAccesoAdmin" class="auth-card hidden" aria-labelledby="tituloAccesoAdmin">
+      <h2 id="tituloAccesoAdmin">Acceso Administrativo ECRE</h2>
+      <p>Este panel está separado del formulario de digitación de estudiantes. Ingrese la clave administrativa configurada en el proyecto Apps Script.</p>
+      <form id="formAccesoAdmin">
+        <div class="field">
+          <label for="inputClaveAdmin">Clave administrativa ECRE</label>
+          <input id="inputClaveAdmin" type="password" autocomplete="current-password" required placeholder="Ingrese la clave administrativa">
+        </div>
+        <button id="btnIngresarAdmin" type="submit" class="btn btn-primary" style="width:100%;">Ingresar al Menú Principal</button>
+      </form>
+      <p id="hintDemoAdmin" class="hidden" style="margin-top:12px;margin-bottom:0;padding:10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;color:#9a3412;font-size:0.84rem;">
+        <strong>Modo demostración:</strong> Clave sintética de prueba: <code>DEMO-ECRE-22375</code>
+      </p>
+    </section>
+
+    <!-- Contenido principal una vez autenticado en servidor -->
+    <div id="contenidoMenuPrincipal" class="hidden">
+      <div class="section-heading">
+        <h2>Etapas de Evaluación ECRE</h2>
+        <span>Seleccione una etapa para gestionar sesiones temporales de digitación en el AIP</span>
+      </div>
+
+      <section class="stage-grid" aria-label="Etapas principales ECRE">
+        <article class="stage-card entrada" data-etapa="ENTRADA">
+          <div>
+            <span class="stage-tag">Etapa 1</span>
+            <h3 class="stage-title">ENTRADA</h3>
+            <p class="stage-desc">Diagnóstica</p>
+          </div>
+          <div class="stage-metrics">
+            <div>Evaluaciones hab.<strong id="metricEvalENTRADA">0</strong></div>
+            <div>Bloques recibidos<strong id="metricRegENTRADA">0</strong></div>
+            <div>Jornadas activas<strong id="metricJorENTRADA">0</strong></div>
+          </div>
+          <div class="stage-actions">
+            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="ENTRADA">Iniciar digitación</button>
+            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="ENTRADA">Abrir formulario</button>
+          </div>
+        </article>
+
+        <article class="stage-card proceso" data-etapa="PROCESO">
+          <div>
+            <span class="stage-tag">Etapa 2</span>
+            <h3 class="stage-title">PROCESO</h3>
+            <p class="stage-desc">Seguimiento</p>
+          </div>
+          <div class="stage-metrics">
+            <div>Evaluaciones hab.<strong id="metricEvalPROCESO">0</strong></div>
+            <div>Bloques recibidos<strong id="metricRegPROCESO">0</strong></div>
+            <div>Jornadas activas<strong id="metricJorPROCESO">0</strong></div>
+          </div>
+          <div class="stage-actions">
+            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="PROCESO">Iniciar digitación</button>
+            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="PROCESO">Abrir formulario</button>
+          </div>
+        </article>
+
+        <article class="stage-card salida" data-etapa="SALIDA">
+          <div>
+            <span class="stage-tag">Etapa 3</span>
+            <h3 class="stage-title">SALIDA</h3>
+            <p class="stage-desc">Evaluación final</p>
+          </div>
+          <div class="stage-metrics">
+            <div>Evaluaciones hab.<strong id="metricEvalSALIDA">0</strong></div>
+            <div>Bloques recibidos<strong id="metricRegSALIDA">0</strong></div>
+            <div>Jornadas activas<strong id="metricJorSALIDA">0</strong></div>
+          </div>
+          <div class="stage-actions">
+            <button type="button" class="btn btn-primary btn-etapa-sesion" data-etapa="SALIDA">Iniciar digitación</button>
+            <button type="button" class="btn btn-outline btn-abrir-digitacion" data-etapa="SALIDA">Abrir formulario</button>
+          </div>
+        </article>
+      </section>
+
+      <div class="section-heading">
+        <h2>Accesos Secundarios y Gestión</h2>
+        <span>Las funciones previstas para etapas siguientes se indican explícitamente como pendientes</span>
+      </div>
+
+      <section class="secondary-grid" aria-label="Accesos secundarios ECRE">
+        <article class="sec-card pending">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Registro de resultados</h3>
+              <span class="badge-pending">Pendiente</span>
+            </div>
+            <p class="sec-desc">Calificación automática mediante claves de respuestas y consolidado por aula. Previsto para fase posterior.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-pendiente" data-modulo="Registro de resultados" aria-disabled="true">Pendiente de implementación</button>
+        </article>
+
+        <article class="sec-card pending">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Estadísticas</h3>
+              <span class="badge-pending">Pendiente</span>
+            </div>
+            <p class="sec-desc">Distribución de niveles de logro e indicadores porcentuales por competencia y ítem. Previsto para fase posterior.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-pendiente" data-modulo="Estadísticas" aria-disabled="true">Pendiente de implementación</button>
+        </article>
+
+        <article class="sec-card pending">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Comparativo ECRE</h3>
+              <span class="badge-pending">Pendiente</span>
+            </div>
+            <p class="sec-desc">Progresión longitudinal Entrada — Proceso — Salida por grado y área. Previsto para fase posterior.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-pendiente" data-modulo="Comparativo ECRE" aria-disabled="true">Pendiente de implementación</button>
+        </article>
+
+        <article class="sec-card">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Configuración</h3>
+              <span class="badge-active">Fase 1 activa</span>
+            </div>
+            <p class="sec-desc">Administre el año académico, los instrumentos y las hojas de ECRE.</p>
+          </div>
+          <button id="btnMostrarConfig" type="button" class="btn btn-outline">Abrir configuración base</button>
+        </article>
+
+        <article class="sec-card pending">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Reportes institucionales</h3>
+              <span class="badge-pending">Pendiente</span>
+            </div>
+            <p class="sec-desc">Transformador para aplicativos DRE/UGEL e informes exportables para Dirección. Previsto para fase posterior.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-pendiente" data-modulo="Reportes institucionales" aria-disabled="true">Pendiente de implementación</button>
+        </article>
+
+        <article class="sec-card">
+          <div>
+            <div class="sec-top">
+              <h3 class="sec-title">Guardar y sincronizar</h3>
+              <span class="badge-active">Operativo</span>
+            </div>
+            <p class="sec-desc">Sincroniza estado de evaluaciones, año activo y conteos verificados directamente con el libro ECRE_IE22375.</p>
+          </div>
+          <button id="btnSincronizar" type="button" class="btn btn-primary">Guardar y sincronizar ahora</button>
+        </article>
+      </section>
+
+      <div id="avisoModuloPendiente" class="workspace-panel hidden" role="status" aria-live="polite"></div>
+
+      <!-- Panel operativo de Configuración Fase 1 y Sesiones de Digitación AIP -->
+      <section id="panelConfiguracion" class="workspace-panel" aria-labelledby="tituloConfiguracion">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h3 id="tituloConfiguracion">Configuración administrativa</h3>
+            <p style="margin:0;color:var(--muted);font-size:0.9rem;">
+              Administre el catálogo de evaluaciones y las hojas de ECRE.
+            </p>
+          </div>
+          <button id="btnInicializarEsquema" type="button" class="btn btn-outline">Inicializar / Verificar hojas ECRE_IE22375</button>
+          <button id="btnPrepararBloques" type="button" class="btn btn-outline" title="Solo evaluaciones del año activo sin bloques ni respuestas">Preparar bloques iniciales</button>
+        </div>
+
+        <details id="motorEvaluaciones" style="margin-top:16px;">
+          <summary>Motor de evaluaciones</summary>
+          <p>Administre áreas e instrumentos por contexto. Una versión nueva requiere un código de digitación nuevo.</p>
+          <button id="motorConsultar" type="button" class="btn btn-outline">Consultar configuraciones</button>
+          <p id="motorEstado" role="status" aria-live="polite"></p>
+          <div id="motorEditor" class="hidden">
+            <fieldset>
+              <legend>Áreas curriculares</legend>
+              <div class="form-grid">
+                <label>Área guardada <select id="motorAreaExistente"></select></label>
+                <label>Código <input id="motorCodigoArea" maxlength="24"></label>
+                <label>Nombre <input id="motorNombreArea" maxlength="80"></label>
+                <label><input id="motorAreaPrimaria" type="checkbox"> Primaria</label>
+                <label><input id="motorAreaSecundaria" type="checkbox"> Secundaria</label>
+                <label><input id="motorAreaActiva" type="checkbox"> Habilitada</label>
+                <label>Motivo del cambio de área <input id="motorMotivoArea" maxlength="200"></label>
+              </div>
+              <button id="motorGuardarArea" type="button" class="btn btn-outline">Guardar área</button>
+              <button id="motorGuardarPlantilla" type="button" class="btn btn-outline">Usar bloques del editor como plantilla del área</button>
+            </fieldset>
+            <fieldset style="margin-top:12px;">
+              <legend>Instrumentos por contexto</legend>
+              <label>Instrumento guardado <select id="motorExistente"></select></label>
+              <div class="form-grid">
+                <label>Año <input id="motorAnio" type="number" min="2000" max="2099"></label>
+                <label>Etapa <select id="motorEtapa"></select></label>
+                <label>Nivel <select id="motorNivel"></select></label>
+                <label>Grado <select id="motorGrado"></select></label>
+                <label>Área <select id="motorArea"></select></label>
+                <label>Secciones <input id="motorSecciones" value="*" maxlength="80" placeholder="* o A,B"></label>
+                <label><input id="motorActivo" type="checkbox"> Instrumento habilitado</label>
+                <label>Motivo del cambio <input id="motorMotivo" maxlength="200"></label>
+              </div>
+              <p id="motorVersion" role="note"></p>
+              <h4>Bloques</h4>
+              <div id="motorBloques"></div>
+              <button id="motorAgregar" type="button" class="btn btn-outline">Agregar bloque</button>
+              <button id="motorPlantilla" type="button" class="btn btn-outline">Cargar plantilla del área</button>
+              <button id="motorCopiar" type="button" class="btn btn-outline">Copiar a otro contexto</button>
+              <button id="motorVista" type="button" class="btn btn-outline">Vista previa</button>
+              <button id="motorGuardar" type="button" class="btn btn-primary">Guardar configuración</button>
+              <button id="motorNuevaVersion" type="button" class="btn btn-outline">Crear nueva versión</button>
+            </fieldset>
+            <fieldset style="margin-top:12px;">
+              <legend>Respaldo de instrumento</legend>
+              <button id="motorExportar" type="button" class="btn btn-outline">Exportar JSON</button>
+              <label>Archivo para importar <input id="motorArchivo" type="file" accept=".json,application/json"></label>
+              <button id="motorImportar" type="button" class="btn btn-outline">Validar y previsualizar JSON</button>
+            </fieldset>
+            <details id="motorVistaPanel" class="hidden">
+              <summary>Vista previa del formulario</summary>
+              <div id="motorVistaContenido"></div>
+            </details>
+          </div>
+        </details>
+
+      </section>
+
+      <section id="panelJornadas" class="workspace-panel" aria-labelledby="tituloGestionSesiones">
+        <h3 id="tituloGestionSesiones">Jornadas de digitación</h3>
+        <p>Capacidad habitual de 35 estaciones y máxima de 40.</p>
+        <form id="formNuevaSesion">
+          <div class="form-grid">
+          <div class="field">
+            <label for="sesEtapa">Etapa autorizada</label>
+            <select id="sesEtapa">
+              <option value="ENTRADA">ENTRADA — Diagnóstica</option>
+              <option value="PROCESO">PROCESO — Seguimiento</option>
+              <option value="SALIDA">SALIDA — Evaluación final</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sesNivel">Nivel permitido</label>
+            <select id="sesNivel">
+              <option value="PRIMARIA">Solo Primaria</option>
+              <option value="SECUNDARIA">Solo Secundaria</option>
+            </select>
+          </div>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="sesAnio">Año escolar</label><input id="sesAnio" type="number" min="2020" max="2100" required></div>
+            <div class="field"><label for="sesArea">Área curricular</label><select id="sesArea"></select></div>
+            <div class="field"><label for="sesBloque">Bloque o cuadernillo</label><select id="sesBloque"></select></div>
+          </div>
+          <fieldset>
+            <legend>Grados</legend>
+            <button id="sesTodosGrados" type="button" class="btn btn-outline selector-jornada" aria-pressed="false">Todos los grados</button>
+            <div id="sesGrados" class="jornada-grupos"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Secciones disponibles</legend>
+            <button id="sesTodasSecciones" type="button" class="btn btn-outline selector-jornada" aria-pressed="false">Todas las secciones</button>
+            <div id="sesSecciones" class="jornada-grupos"></div>
+          </fieldset>
+          <div class="form-grid">
+            <div class="field">
+              <label for="sesVigencia">Vigencia</label>
+              <select id="sesVigencia">
+                <option value="60">1 hora</option><option value="120" selected>2 horas</option>
+                <option value="180">3 horas</option><option value="240">4 horas</option>
+                <option value="personalizada">Personalizada</option>
+              </select>
+            </div>
+            <div class="field hidden" id="sesCampoDuracion">
+              <label for="sesDuracion">Minutos</label>
+              <input id="sesDuracion" type="number" min="10" max="720" value="120">
+            </div>
+          </div>
+          <p id="sesResumen" role="status" aria-live="polite"></p>
+          <button id="btnCrearSesion" type="submit" class="btn btn-primary" disabled>Iniciar jornada</button>
+        </form>
+
+        <details>
+          <summary>Conciliar un envío de una jornada cerrada o vencida</summary>
+          <form id="formConciliar" class="form-grid">
+            <div class="field"><label for="conciliarSesion">Identificador de jornada</label><input id="conciliarSesion" required autocomplete="off"></div>
+            <div class="field"><label for="conciliarSolicitud">Referencia del envío</label><input id="conciliarSolicitud" required autocomplete="off"></div>
+            <button type="submit" class="btn btn-outline">Consultar confirmación</button>
+            <p id="resultadoConciliar" role="status"></p>
+          </form>
+        </details>
+        <div id="cajaNuevoToken" class="token-result" role="region" aria-live="polite">
+          <strong>Jornada iniciada. Código para ingreso manual</strong><br>
+          <span id="textoNuevoToken" class="token-code"></span>
+          <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;">
+            <button id="btnCopiarToken" type="button" class="btn btn-outline">Copiar enlace autorizado</button>
+            <a id="linkAbrirConToken" href="#digitacion" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Abrir formulario autorizado</a>
+          </div>
+        </div>
+
+        <h4 style="margin:20px 0 6px;font-size:0.96rem;">Jornadas activas</h4>
+        <div class="jornadas-lista"><table class="sessions-table" aria-label="Sesiones de digitación activas">
+          <thead>
+            <tr>
+              <th>ID Sesión</th>
+              <th>Código (prefijo)</th>
+              <th>Etapa / Nivel / Grupo</th>
+              <th>Vence (hora de Lima)</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="tablaSesionesBody">
+            <tr><td colspan="5" style="color:var(--muted);">Sin sesiones abiertas cargadas.</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_ADMIN_KEY = 'ecre_admin_token_v1';
+      var adminToken = sessionStorage.getItem(STORAGE_ADMIN_KEY) || '';
+      var ultimoEstado = null;
+      var ultimoTokenDigitacion = '';
+      var alcanceUltimoToken = [];
+
+      function qs(id) { return document.getElementById(id); }
+
+      function esModoDemoPermitido() {
+        var params = new URLSearchParams(window.location.search || '');
+        var host = String(window.location.hostname || '').toLowerCase();
+        var enGoogle = host.indexOf('script.google.com') !== -1 || host.indexOf('googleusercontent.com') !== -1;
+        return params.get('demo') === '1' && !enGoogle && !(window.google && window.google.script && window.google.script.run);
+      }
+
+      function asegurarTransporte(callback) {
+        if (window.google && window.google.script && window.google.script.run) {
+          callback(null);
+          return;
+        }
+        if (!esModoDemoPermitido()) {
+          callback(new Error('Esta interfaz administrativa requiere ejecutarse desde la Web App de Google Apps Script (o activar ?demo=1 en entorno local).'));
+          return;
+        }
+        qs('demoBanner').classList.add('visible');
+        qs('hintDemoAdmin').classList.remove('hidden');
+        var script = document.createElement('script');
+        script.src = '../demo/ecre-demo-bridge.js';
+        script.onload = function () { callback(null); };
+        script.onerror = function () { callback(new Error('No se pudo cargar el puente de demostración sintética.')); };
+        document.head.appendChild(script);
+      }
+
+      function llamarServidor(metodo, payload) {
+        return new Promise(function (resolve, reject) {
+          if (!(window.google && window.google.script && window.google.script.run)) {
+            reject(new Error('Servicio Apps Script no disponible.'));
+            return;
+          }
+          var runner = window.google.script.run
+            .withSuccessHandler(function (res) { resolve(res); })
+            .withFailureHandler(function (err) { reject(err || new Error('Error de comunicación con Apps Script.')); });
+          if (typeof runner[metodo] !== 'function') {
+            reject(new Error('Método no disponible en el servidor: ' + metodo));
+            return;
+          }
+          runner[metodo](payload || {});
+        });
+      }
+
+      function informarEstado(texto, tipo) {
+        var badge = qs('estadoConexionBadge');
+        badge.className = 'status-pill' + (tipo === 'error' ? ' error' : tipo === 'warn' ? ' warn' : '');
+        badge.textContent = tipo === 'error' ? 'Atención' : tipo === 'warn' ? 'Pendiente' : 'Sincronizado';
+        qs('estadoMensaje').textContent = texto;
+      }
+
+      var gradosJornada = new Set(), seleccionJornada = new Set(), creandoJornada = false;
+      var ultimaJornadaId = '';
+
+      function nivelJornada(nivel) { return nivel === 'PRIMARIA' ? 'Primaria' : 'Secundaria'; }
+
+      function mostrarFechaLima(valor) {
+        var fecha = new Date(valor);
+        if (!Number.isFinite(fecha.getTime())) return '—';
+        var zona = {timeZone:'America/Lima'};
+        var dia = new Intl.DateTimeFormat('es-PE',Object.assign({day:'2-digit',month:'2-digit',year:'numeric'},zona)).format(fecha);
+        var partes = new Intl.DateTimeFormat('es-PE',Object.assign({hour:'numeric',minute:'2-digit',hour12:true},zona)).formatToParts(fecha);
+        var hora = partes.map(function(p){return p.type==='dayPeriod' ? (/p/i.test(p.value)?'p. m.':'a. m.') : p.value;}).join('');
+        return dia + ' — ' + hora;
+      }
+
+      function instrumentosJornada() {
+        return ((ultimoEstado && ultimoEstado.instrumentosJornada) || []).filter(function(i){
+          return String(i.anioLectivo || ultimoEstado.institucion.anioLectivo)===qs('sesAnio').value &&
+            i.etapa===qs('sesEtapa').value && i.nivel===qs('sesNivel').value;
+        });
+      }
+
+      function llenarOpcionJornada(id, filas, codigo, nombre) {
+        var select=qs(id), previo=select.value, opciones=new Map();
+        filas.forEach(function(i){opciones.set(i[codigo],i[nombre]);});
+        select.textContent='';
+        opciones.forEach(function(etiqueta,valor){
+          var opcion=document.createElement('option');
+          opcion.value=valor; opcion.textContent=etiqueta;
+          select.appendChild(opcion);
+        });
+        select.value=opciones.has(previo) ? previo : (opciones.keys().next().value || '');
+        select.disabled=!opciones.size;
+      }
+
+      function actualizarInstrumentosJornada() {
+        var instrumentos=instrumentosJornada();
+        llenarOpcionJornada('sesArea',instrumentos,'areaCodigo','areaNombre');
+        llenarOpcionJornada('sesBloque',instrumentos.filter(function(i){
+          return i.areaCodigo===qs('sesArea').value;
+        }),'bloqueId','bloqueNombre');
+      }
+
+      function instrumentosSeleccionados() {
+        return instrumentosJornada().filter(function(i){
+          return i.areaCodigo===qs('sesArea').value && i.bloqueId===qs('sesBloque').value;
+        });
+      }
+
+      function gruposDisponibles() {
+        return Array.from(new Set(instrumentosSeleccionados().flatMap(function(i){
+          return i.secciones.map(function(s){return [i.nivel,i.grado,s].join('|');});
+        }))).sort(function(a,b) {
+          var x=a.split('|'), y=b.split('|');
+          return Number(x[1])-Number(y[1]) || x[2].localeCompare(y[2],'es-PE');
+        });
+      }
+
+      function etiquetaGrupo(grupo) {
+        var a = grupo.split('|');
+        return nivelJornada(a[0]) + ' ' + a[1] + '.° ' + a[2];
+      }
+
+      function minutosJornada() {
+        return Number(qs('sesVigencia').value==='personalizada' ? qs('sesDuracion').value : qs('sesVigencia').value);
+      }
+
+      function botonJornada(contenedor, etiqueta, activo, accion, valor) {
+        var boton = document.createElement('button');
+        boton.type='button'; boton.className='btn btn-outline selector-jornada';
+        boton.textContent=etiqueta;
+        boton.setAttribute('aria-pressed',String(activo));
+        if (valor) boton.setAttribute('data-grupo',valor);
+        boton.addEventListener('click',accion);
+        contenedor.appendChild(boton);
+      }
+
+      function pintarJornada() {
+        var grupos = gruposDisponibles();
+        var grados = Array.from(new Set(grupos.map(function(g){return g.slice(0,g.lastIndexOf('|'));})));
+        gradosJornada = new Set(Array.from(gradosJornada).filter(function(g){return grados.indexOf(g)>=0;}));
+        var secciones = grupos.filter(function(g){return gradosJornada.has(g.slice(0,g.lastIndexOf('|')));});
+        seleccionJornada = new Set(Array.from(seleccionJornada).filter(function(g){return secciones.indexOf(g)>=0;}));
+        var conGrados=qs('sesGrados'), conSecciones=qs('sesSecciones');
+        conGrados.textContent=''; conSecciones.textContent='';
+        var todosGrados=grados.length>0 && grados.every(function(g){return gradosJornada.has(g);});
+        qs('sesTodosGrados').setAttribute('aria-pressed',String(todosGrados));
+        qs('sesTodosGrados').disabled=!grados.length;
+        grados.forEach(function(g){
+          var p=g.split('|');
+          botonJornada(conGrados,nivelJornada(p[0])+' '+p[1]+'.°',gradosJornada.has(g),function(){
+            if(gradosJornada.has(g)) gradosJornada.delete(g); else gradosJornada.add(g);
+            pintarJornada();
+          },g);
+        });
+        qs('sesTodasSecciones').disabled=!secciones.length;
+        qs('sesTodasSecciones').setAttribute('aria-pressed',String(secciones.length>0 && secciones.every(function(g){return seleccionJornada.has(g);})));
+        secciones.forEach(function(g){
+          botonJornada(conSecciones,etiquetaGrupo(g),seleccionJornada.has(g),function(){
+            if(seleccionJornada.has(g)) seleccionJornada.delete(g); else seleccionJornada.add(g);
+            pintarJornada();
+          },g);
+        });
+        qs('sesCampoDuracion').classList.toggle('hidden',qs('sesVigencia').value!=='personalizada');
+        var minutos=minutosJornada(), vigenciaOk=Number.isInteger(minutos) && minutos>=10 && minutos<=720;
+        var seleccion=Array.from(seleccionJornada);
+        var preguntas=Array.from(new Set(instrumentosSeleccionados().filter(function(i){
+          return !seleccion.length || i.secciones.some(function(sec){return seleccionJornada.has([i.nivel,i.grado,sec].join('|'));});
+        }).sort(function(a,b){return Number(a.grado)-Number(b.grado);}).map(function(i){
+          return i.grado+'.°: '+i.preguntas+' preguntas';
+        }))).join(' · ');
+        qs('sesResumen').textContent = !grupos.length ? 'No hay grupos con evaluaciones habilitadas para esta selección.' :
+          [qs('sesAnio').value,qs('sesEtapa').value,preguntas,
+            seleccion.length ? seleccion.map(etiquetaGrupo).join(', ') : 'Seleccione grados y secciones',
+            vigenciaOk ? minutos+' minutos' : 'Vigencia de 10 a 720 minutos requerida'].join(' · ');
+        qs('btnCrearSesion').disabled=creandoJornada || !seleccionJornada.size || !vigenciaOk;
+      }
+
+      function cambiarContextoJornada() {
+        gradosJornada.clear(); seleccionJornada.clear(); actualizarInstrumentosJornada(); pintarJornada();
+      }
+
+      function jornadaDisponible(etapa) {
+        var actual = (ultimoEstado && ultimoEstado.sesionesActivas || []).find(function(s){return s.sesionId===ultimaJornadaId;});
+        return Boolean(ultimoTokenDigitacion && actual && Date.parse(actual.expiraEn)>Date.now() &&
+          (!etapa || alcanceUltimoToken.indexOf('*')>=0 || alcanceUltimoToken.indexOf(etapa)>=0));
+      }
+
+      function urlDigitacion(etapaOpcional, tokenOpcional) {
+        var params = new URLSearchParams(window.location.search || '');
+        var esDemo = params.get('demo') === '1';
+        var base = esDemo ? ('Digitacion.html?demo=1') : (((ultimoEstado && ultimoEstado.urlWebApp) || window.location.pathname) + '?vista=digitacion');
+        var hashParts = [];
+        if (tokenOpcional) hashParts.push('sesion=' + encodeURIComponent(tokenOpcional), 'estacion=1');
+        if (etapaOpcional && etapaOpcional !== '*') hashParts.push('etapa=' + encodeURIComponent(etapaOpcional));
+        return base + (hashParts.length ? ('#' + hashParts.join('&')) : '');
+      }
+
+      function pintarEstadoMenu(res) {
+        ultimoEstado = res;
+        qs('panelAccesoAdmin').classList.add('hidden');
+        qs('contenidoMenuPrincipal').classList.remove('hidden');
+        qs('btnGuardarAnio').disabled = false;
+
+        var inst = res.institucion || {};
+        qs('instNombre').textContent = inst.nombre || 'I.E. N.° 22375 — Santa Rosa';
+        qs('instTitulo').textContent = inst.titulo || 'ECRE';
+        qs('instSubtitulo').textContent = inst.subtitulo || 'Evaluación Censal Regional de Estudiantes';
+        qs('inputAnioLectivo').value = inst.anioLectivo || String(new Date().getFullYear());
+        if (!qs('sesAnio').value) qs('sesAnio').value = String(inst.anioLectivo || '');
+        actualizarInstrumentosJornada();
+
+        var sesiones = res.sesionesActivas || [];
+        var rEtapas = res.resumenEtapas || {};
+        ['ENTRADA', 'PROCESO', 'SALIDA'].forEach(function (et) {
+          var dato = rEtapas[et] || { evaluaciones: 0, registros: 0 };
+          qs('metricEval' + et).textContent = String(dato.evaluaciones || 0);
+          qs('metricReg' + et).textContent = String(dato.registros || 0);
+          qs('metricJor' + et).textContent = String(sesiones.filter(function(s){
+            var etapas = s.etapasPermitidas.split(',');
+            return (!s.anioLectivo || s.anioLectivo===String(inst.anioLectivo)) &&
+              (etapas.indexOf('*')>=0 || etapas.indexOf(et)>=0);
+          }).length);
+        });
+
+        var tot = res.totales || { estudiantesActivos: 0, evaluacionesAnio: 0, respuestasRegistradas: 0, sesionesAbiertas: 0 };
+        var resumenEl = qs('resumenTotales');
+        resumenEl.classList.remove('hidden');
+        resumenEl.textContent =
+          'Año ' + (inst.anioLectivo || '') + ' · ' +
+          tot.evaluacionesAnio + ' evaluaciones · ' +
+          tot.respuestasRegistradas + ' bloques recibidos · ' +
+          tot.sesionesAbiertas + ' jornadas activas';
+
+        var tbody = qs('tablaSesionesBody');
+        tbody.textContent = '';
+        pintarJornada();
+        if (!jornadaDisponible()) qs('cajaNuevoToken').classList.remove('visible');
+        if (!res.inicializada) {
+          informarEstado('El libro ECRE_IE22375 aún requiere inicialización de hojas. Use «Inicializar / Verificar hojas».', 'warn');
+        } else {
+          informarEstado('Datos actualizados · ' + mostrarFechaLima(res.fechaHoraServidor), 'ok');
+        }
+
+        if (sesiones.length === 0) {
+          var trVacia = document.createElement('tr');
+          var tdVacia = document.createElement('td');
+          tdVacia.colSpan = 5;
+          tdVacia.style.color = '#64748b';
+          tdVacia.textContent = 'No hay jornadas de digitación abiertas.';
+          trVacia.appendChild(tdVacia);
+          tbody.appendChild(trVacia);
+          return;
+        }
+
+        sesiones.forEach(function (s) {
+          var tr = document.createElement('tr');
+          var cols = [
+            s.sesionId,
+            s.codigoPrefijo,
+            (s.anioLectivo ? s.anioLectivo+' · ' : '')+s.etapasPermitidas + ' · ' + (s.grupos && s.grupos.length ? s.grupos.map(etiquetaGrupo).join(', ') :
+              s.nivelesPermitidos + ' · Grados: ' + s.gradosPermitidos + ' · Secciones: ' + s.seccionesPermitidas),
+            mostrarFechaLima(s.expiraEn)
+          ];
+          var etiquetas = ['Jornada','Código','Etapa y grupos','Vence (hora de Lima)'];
+          cols.forEach(function (val,i) {
+            var td = document.createElement('td');
+            td.setAttribute('data-etiqueta',etiquetas[i]);
+            td.textContent = val;
+            tr.appendChild(td);
+          });
+          var tdAcc = document.createElement('td');
+          var btnCerrar = document.createElement('button');
+          btnCerrar.type = 'button';
+          btnCerrar.className = 'btn btn-danger';
+          btnCerrar.style.minHeight = '38px';
+          btnCerrar.style.padding = '6px 12px';
+          btnCerrar.textContent = 'Cerrar digitación';
+          btnCerrar.addEventListener('click', function () { cerrarSesion(s.sesionId); });
+          tdAcc.appendChild(btnCerrar);
+          tr.appendChild(tdAcc);
+          tbody.appendChild(tr);
+        });
+      }
+
+      async function cargarMenu() {
+        try {
+          var res = await llamarServidor('ecreObtenerEstadoMenu', { adminToken: adminToken });
+          if (!res || !res.ok) {
+            if (res && res.codigo === 'ADMIN_NO_AUTORIZADO') {
+              adminToken = '';
+              sessionStorage.removeItem(STORAGE_ADMIN_KEY);
+              qs('contenidoMenuPrincipal').classList.add('hidden');
+              qs('panelAccesoAdmin').classList.remove('hidden');
+              informarEstado('Ingrese la clave administrativa para acceder al Menú Principal ECRE.', 'warn');
+              return;
+            }
+            informarEstado((res && res.mensaje) || 'No se pudo obtener el estado del menú.', 'error');
+            return;
+          }
+          pintarEstadoMenu(res);
+        } catch (err) {
+          informarEstado(err.message || 'Error al consultar el servidor.', 'error');
+        }
+      }
+
+      async function cerrarSesion(sesionId) {
+        informarEstado('Cerrando digitación…', 'warn');
+        try {
+          var res = await llamarServidor('ecreCerrarSesionDigitacion', { adminToken: adminToken, sesionId: sesionId });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudo cerrar la digitación.', 'error');
+            return;
+          }
+          await cargarMenu();
+        } catch (err) {
+          informarEstado(err.message || 'Error al cerrar la digitación.', 'error');
+        }
+      }
+
+      qs('formAccesoAdmin').addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        var clave = qs('inputClaveAdmin').value;
+        qs('btnIngresarAdmin').disabled = true;
+        informarEstado('Verificando credenciales administrativas en servidor…', 'warn');
+        try {
+          var res = await llamarServidor('ecreAutenticarAdmin', { clave: clave });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'Acceso administrativo denegado.', 'error');
+            return;
+          }
+          adminToken = res.adminToken;
+          sessionStorage.setItem(STORAGE_ADMIN_KEY, adminToken);
+          qs('inputClaveAdmin').value = '';
+          await cargarMenu();
+        } catch (err) {
+          informarEstado(err.message || 'Fallo de autenticación.', 'error');
+        } finally {
+          qs('btnIngresarAdmin').disabled = false;
+        }
+      });
+
+      qs('btnGuardarAnio').addEventListener('click', async function () {
+        var anio = String(qs('inputAnioLectivo').value || '').trim();
+        qs('btnGuardarAnio').disabled = true;
+        informarEstado('Guardando año académico ' + anio + ' en CONFIGURACION…', 'warn');
+        try {
+          var res = await llamarServidor('ecreGuardarConfiguracionAnio', { adminToken: adminToken, anioLectivo: anio });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudo actualizar el año.', 'error');
+            return;
+          }
+          await cargarMenu();
+        } catch (err) {
+          informarEstado(err.message || 'Error al actualizar el año.', 'error');
+        } finally {
+          qs('btnGuardarAnio').disabled = false;
+        }
+      });
+
+      qs('btnInicializarEsquema').addEventListener('click', async function () {
+        qs('btnInicializarEsquema').disabled = true;
+        informarEstado('Verificando las hojas de ECRE…', 'warn');
+        try {
+          var res = await llamarServidor('ecreInicializarBase', { adminToken: adminToken });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudo inicializar el esquema.', 'error');
+            return;
+          }
+          await cargarMenu();
+          informarEstado(
+            'Esquema verificado sin pérdida de datos. Hojas creadas: ' +
+            (res.hojasCreadas.length || 0) + ' · Verificadas: ' + (res.hojasVerificadas.length || 0),
+            'ok'
+          );
+        } catch (err) {
+          informarEstado(err.message || 'Error al inicializar esquema.', 'error');
+        } finally {
+          qs('btnInicializarEsquema').disabled = false;
+        }
+      });
+
+      var motorEstado = null, motorOriginal = null, motorBloques = [], motorImportado = false, motorOcupado = false;
+
+      function motorOpciones(control, items, valor) {
+        control.replaceChildren();
+        items.forEach(function(it) {
+          var opt = document.createElement('option');
+          opt.value = it[0]; opt.textContent = it[1]; control.appendChild(opt);
+        });
+        if (items.some(function(it){return it[0]===valor;})) control.value = valor;
+      }
+
+      function motorContexto(nivel, grado, area) {
+        var def = motorEstado.niveles[nivel] || {grados:[]};
+        motorOpciones(qs('motorGrado'),def.grados.map(function(g){return [String(g.grado),g.etiqueta];}),grado);
+        motorOpciones(qs('motorArea'),motorEstado.areas.filter(function(a){
+          return a.activo!==false && a.niveles.indexOf(nivel)>=0;
+        }).map(function(a){return [a.codigo,a.nombre];}),area);
+      }
+
+      function motorDibujarBloques() {
+        var lista = qs('motorBloques');
+        lista.replaceChildren();
+        motorBloques.forEach(function(b, i) {
+          var grupo = document.createElement('fieldset');
+          grupo.className = 'form-grid';
+          grupo.style.marginBottom = '12px';
+          var titulo = document.createElement('legend');
+          titulo.textContent = 'Bloque ' + (i+1);
+          grupo.appendChild(titulo);
+          [['id','Código','text'],['nombre','Nombre','text'],['preguntas','Preguntas','number'],
+            ['alternativas','Alternativas separadas por comas','text'],['blanco','Admite blanco','checkbox'],
+            ['obligatorio','Obligatorio','checkbox'],['activo','Habilitado','checkbox']].forEach(function(campo) {
+            var label = document.createElement('label'), input = document.createElement('input'), clave = campo[0];
+            input.type = campo[2];
+            if (input.type === 'checkbox') input.checked = b[clave];
+            else input.value = clave==='alternativas' ? b[clave].join(', ') : b[clave];
+            if (clave==='id' && motorOriginal && motorOriginal.tieneRespuestas &&
+                motorOriginal.bloques.some(function(original){return original.id===b.id;})) input.readOnly = true;
+            input.addEventListener('input',function(){
+              b[clave] = input.type==='checkbox' ? input.checked :
+                clave==='preguntas' ? Number(input.value) : clave==='alternativas' ? input.value.split(',').map(function(v){return v.trim();}) :
+                  clave==='id' ? input.value.toUpperCase().trim() : input.value;
+            });
+            label.textContent = campo[1] + ' ';
+            label.appendChild(input); grupo.appendChild(label);
+          });
+          [-1,1].forEach(function(dir) {
+            var boton = document.createElement('button');
+            boton.type = 'button'; boton.className = 'btn btn-outline';
+            boton.textContent = dir<0 ? 'Subir bloque' : 'Bajar bloque';
+            boton.disabled = i+dir<0 || i+dir>=motorBloques.length;
+            boton.addEventListener('click',function(){
+              var movido = motorBloques.splice(i,1)[0];
+              motorBloques.splice(i+dir,0,movido); motorDibujarBloques();
+            });
+            grupo.appendChild(boton);
+          });
+          var quitar = document.createElement('button');
+          quitar.type = 'button'; quitar.className = 'btn btn-outline'; quitar.textContent = 'Retirar del borrador';
+          quitar.addEventListener('click',function(){motorBloques.splice(i,1); motorDibujarBloques();});
+          grupo.appendChild(quitar); lista.appendChild(grupo);
+        });
+      }
+
+      function motorBorrador() {
+        return {anio:qs('motorAnio').value,etapa:qs('motorEtapa').value,nivel:qs('motorNivel').value,
+          grado:qs('motorGrado').value,area:qs('motorArea').value,secciones:qs('motorSecciones').value,
+          activo:qs('motorActivo').checked,bloques:motorBloques};
+      }
+
+      function motorPintar(c) {
+        qs('motorAnio').value = c.anio || motorEstado.anio;
+        motorOpciones(qs('motorEtapa'),motorEstado.etapas.filter(function(et){return et.activa!==false;}).map(function(et){return [et.codigo,et.nombre];}),c.etapa);
+        motorOpciones(qs('motorNivel'),Object.keys(motorEstado.niveles).map(function(n){return [n,motorEstado.niveles[n].nombre];}),c.nivel);
+        var area = motorEstado.areas.find(function(a){return a.codigo===c.area || (a.alias || []).indexOf(c.area)>=0;});
+        motorContexto(qs('motorNivel').value,c.grado,area ? area.codigo : c.area);
+        qs('motorSecciones').value = c.secciones || '*';
+        qs('motorActivo').checked = c.activo !== false;
+        qs('motorMotivo').value = '';
+        qs('motorVistaPanel').classList.add('hidden');
+        motorBloques = JSON.parse(JSON.stringify(c.bloques || []));
+        qs('motorVersion').textContent = motorOriginal ? 'Versión ' + c.version +
+          (c.archivado ? ' · Histórica' : c.tieneRespuestas ? ' · Con respuestas. Cree una versión para hacer cambios.' : '') +
+          (c.fecha ? ' · ' + c.fecha : '') + (c.autor ? ' · ' + c.autor : '') + (c.motivo ? ' · ' + c.motivo : '') : 'Instrumento nuevo';
+        motorDibujarBloques();
+        qs('motorGuardar').disabled = Boolean(motorOriginal && (c.archivado || c.tieneRespuestas));
+        qs('motorNuevaVersion').disabled = !motorOriginal || c.archivado;
+      }
+
+      function motorPintarArea() {
+        var a = motorEstado.areas.find(function(item){return item.codigo===qs('motorAreaExistente').value;}) || {};
+        qs('motorCodigoArea').value=a.codigo || ''; qs('motorNombreArea').value=a.nombre || '';
+        qs('motorAreaActiva').checked=a.activo!==false;
+        qs('motorMotivoArea').value='';
+        qs('motorAreaPrimaria').checked=(a.niveles || []).indexOf('PRIMARIA')>=0;
+        qs('motorAreaSecundaria').checked=(a.niveles || []).indexOf('SECUNDARIA')>=0;
+      }
+
+      async function motorLlamar(payload) {
+        var res = await llamarServidor('ecreMotorEvaluaciones',Object.assign({adminToken:adminToken},payload));
+        if (!res || !res.ok) throw new Error(res && (res.mensaje || res.codigo) || 'Operación no confirmada.');
+        return res;
+      }
+
+      async function motorOperacion(accion) {
+        if (motorOcupado) return;
+        motorOcupado = true;
+        qs('motorEstado').textContent = 'Procesando…';
+        try { qs('motorEstado').textContent = await accion(); }
+        catch (err) { qs('motorEstado').textContent = err.message || 'No se pudo completar la operación.'; }
+        finally { motorOcupado = false; }
+      }
+
+      async function motorCargar(id) {
+        motorEstado = await motorLlamar({accion:'leer'});
+        var areas = motorEstado.areas.map(function(a){return [a.codigo,a.nombre+(a.activo===false?' · deshabilitada':'')];});
+        motorOpciones(qs('motorAreaExistente'),[['','Área nueva']].concat(areas),qs('motorAreaExistente').value);
+        motorOpciones(qs('motorExistente'),[['','Instrumento nuevo']].concat(motorEstado.instrumentos.map(function(i) {
+          return [i.id,[i.anio,i.etapa,i.nivel,i.grado,i.area,i.secciones,'v'+i.version,i.archivado?'Histórica':''].filter(Boolean).join(' · ')];
+        })),id);
+        motorPintarArea();
+        motorElegir();
+        qs('motorEditor').classList.remove('hidden');
+      }
+
+      function motorElegir() {
+        motorOriginal = motorEstado.instrumentos.find(function(i){return i.id===qs('motorExistente').value;}) || null;
+        motorImportado = false;
+        motorPintar(motorOriginal || {});
+      }
+
+      function motorMostrarVista(c) {
+        var vista = qs('motorVistaContenido');
+        vista.replaceChildren();
+        var contexto = document.createElement('p');
+        contexto.textContent = [c.anio,c.etapa,c.nivel,c.grado,c.nombreArea || c.area,c.secciones].join(' · ');
+        vista.appendChild(contexto);
+        var activos = c.bloques.filter(function(b){return b.activo;});
+        qs('motorVistaPanel').classList.remove('hidden');
+        qs('motorVistaPanel').open = true;
+        if (!activos.length) {vista.append('No hay bloques habilitados.'); return;}
+        var hoja = document.createElement('div');
+        if (activos.length>1) {
+          var etiqueta = document.createElement('label'), selector = document.createElement('select');
+          etiqueta.textContent='Bloque ';
+          motorOpciones(selector,activos.map(function(b){return [b.id,b.nombre];}),activos[0].id);
+          selector.addEventListener('change',function(){pintarBloque(activos.find(function(b){return b.id===selector.value;}));});
+          etiqueta.appendChild(selector); vista.appendChild(etiqueta);
+        }
+        vista.appendChild(hoja);
+        function pintarBloque(b) {
+          var grupo = document.createElement('fieldset'), titulo = document.createElement('legend');
+          titulo.textContent = b.nombre + ' · ' + b.preguntas + ' preguntas · ' + (b.obligatorio?'Obligatorio':'Opcional');
+          grupo.appendChild(titulo);
+          for (var n=1;n<=b.preguntas;n++) {
+            var fila = document.createElement('p');
+            fila.textContent = n + '. ';
+            b.alternativas.concat(b.blanco?['En blanco']:[]).forEach(function(a) {
+              var boton = document.createElement('button');
+              boton.type = 'button'; boton.disabled = true; boton.textContent = a; fila.appendChild(boton);
+            });
+            grupo.appendChild(fila);
+          }
+          hoja.replaceChildren(grupo);
+        }
+        pintarBloque(activos[0]);
+      }
+
+      qs('motorConsultar').addEventListener('click',function(){motorOperacion(async function(){await motorCargar('');return 'Configuraciones consultadas.';});});
+      qs('motorAreaExistente').addEventListener('change',motorPintarArea);
+      qs('motorExistente').addEventListener('change',motorElegir);
+      qs('motorNivel').addEventListener('change',function(){motorContexto(qs('motorNivel').value);});
+      qs('motorAgregar').addEventListener('click',function(){
+        var n = motorBloques.length+1;
+        while (motorBloques.some(function(b){return b.id==='B'+n;})) n++;
+        motorBloques.push({id:'B'+n,nombre:'Bloque '+n,preguntas:1,alternativas:motorEstado.alternativasDefecto.slice(),blanco:true,obligatorio:true,activo:true});
+        motorDibujarBloques();
+      });
+      qs('motorPlantilla').addEventListener('click',function(){
+        var area = motorEstado.areas.find(function(a){return a.codigo===qs('motorArea').value;});
+        var base = area && (motorEstado.plantillas[area.codigo] || (area.alias || []).map(function(a){return motorEstado.plantillas[a];}).find(Boolean));
+        if (!area || (!area.plantilla && !base)) {qs('motorEstado').textContent='El área todavía carece de plantilla.';return;}
+        motorBloques = area.plantilla ? JSON.parse(JSON.stringify(area.plantilla)) : base.map(function(b){
+          return {id:b[0],nombre:b[1],preguntas:b[2],alternativas:motorEstado.alternativasDefecto.slice(),blanco:true,obligatorio:true,activo:true};
+        });
+        motorDibujarBloques();
+      });
+      qs('motorCopiar').addEventListener('click',function(){
+        var c = motorBorrador();
+        motorOriginal = null; motorImportado = false; qs('motorExistente').value = '';
+        motorPintar(c);
+        qs('motorEstado').textContent = 'Copia preparada. Seleccione el año, etapa o grado de destino antes de guardar.';
+      });
+      function motorGuardarArea(conPlantilla) {
+        motorOperacion(async function(){
+          var niveles = [];
+          if (qs('motorAreaPrimaria').checked) niveles.push('PRIMARIA');
+          if (qs('motorAreaSecundaria').checked) niveles.push('SECUNDARIA');
+          var area = {codigo:qs('motorCodigoArea').value.trim().toUpperCase(),nombre:qs('motorNombreArea').value,
+            niveles:niveles,activo:qs('motorAreaActiva').checked};
+          if (conPlantilla) area.plantilla = motorBloques;
+          var res = await motorLlamar({accion:'area',revision:motorEstado.revisionAreas,codigoAnterior:qs('motorAreaExistente').value,area:area,motivo:qs('motorMotivoArea').value});
+          await motorCargar(motorOriginal && motorOriginal.id);
+          qs('motorAreaExistente').value=res.codigoArea; motorPintarArea();
+          return conPlantilla ? 'Plantilla del área guardada.' : 'Área guardada.';
+        });
+      }
+      qs('motorGuardarArea').addEventListener('click',function(){motorGuardarArea(false);});
+      qs('motorGuardarPlantilla').addEventListener('click',function(){motorGuardarArea(true);});
+      qs('motorVista').addEventListener('click',function(){motorOperacion(async function(){
+        motorMostrarVista((await motorLlamar({accion:'validar',instrumento:motorBorrador()})).instrumento);
+        return 'Vista previa validada.';
+      });});
+      function motorGuardarInstrumento(accion) {
+        motorOperacion(async function(){
+          var res = await motorLlamar({accion:accion,id:motorOriginal && motorOriginal.id,revision:motorOriginal && motorOriginal.revision,
+            instrumento:motorBorrador(),motivo:qs('motorMotivo').value});
+          await motorCargar(res.id);
+          return 'Versión ' + res.version + ' guardada. Genere una sesión nueva para habilitar la digitación.';
+        });
+      }
+      qs('motorGuardar').addEventListener('click',function(){motorGuardarInstrumento(motorOriginal && !motorImportado?'editar':'crear');});
+      qs('motorNuevaVersion').addEventListener('click',function(){motorGuardarInstrumento('version');});
+      qs('motorExportar').addEventListener('click',function(){motorOperacion(async function(){
+        if (!motorOriginal) throw new Error('Seleccione un instrumento guardado para exportar su configuración.');
+        var c = motorOriginal;
+        var datos = {formato:'ecre-instrumento',formatoVersion:1, instrumento:{anio:c.anio,etapa:c.etapa,nivel:c.nivel,grado:c.grado,
+          area:c.area,secciones:c.secciones,activo:c.activo,bloques:c.bloques},versionOrigen:c.version};
+        var url = URL.createObjectURL(new Blob([JSON.stringify(datos,null,2)],{type:'application/json'}));
+        var enlace = document.createElement('a');
+        enlace.href=url; enlace.download='ecre-instrumento-v'+c.version+'.json'; enlace.click();
+        setTimeout(function(){URL.revokeObjectURL(url);},1000);
+        return 'Respaldo JSON exportado.';
+      });});
+      qs('motorImportar').addEventListener('click',function(){motorOperacion(async function(){
+        var archivo = qs('motorArchivo').files[0];
+        if (!archivo || archivo.size>100000) throw new Error('Seleccione un respaldo JSON de instrumento de hasta 100 KB.');
+        var datos = JSON.parse(await archivo.text());
+        if (!datos || datos.formato!=='ecre-instrumento' || datos.formatoVersion!==1) throw new Error('Formato de respaldo ECRE incompatible.');
+        var c = (await motorLlamar({accion:'validar',instrumento:datos.instrumento})).instrumento;
+        motorOriginal=null; motorImportado=true; qs('motorExistente').value='';
+        motorPintar(c); motorMostrarVista(c);
+        return 'Respaldo validado. Revise la vista previa y guarde en un contexto disponible.';
+      });});
+
+      qs('btnPrepararBloques').addEventListener('click', async function () {
+        var boton = qs('btnPrepararBloques');
+        boton.disabled = true;
+        try {
+          var res = await llamarServidor('ecrePrepararBloquesIniciales', {
+            adminToken: adminToken, anioLectivo: qs('inputAnioLectivo').value
+          });
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudieron preparar los bloques iniciales.', 'error');
+            return;
+          }
+          informarEstado(res.bloquesAgregados + ' bloques agregados · ' + res.evaluacionesPreservadas + ' evaluaciones preservadas.', 'ok');
+        } catch (err) {
+          informarEstado(err.message || 'Error al preparar los bloques.', 'error');
+        } finally {
+          boton.disabled = false;
+        }
+      });
+
+      ['sesAnio','sesArea','sesBloque'].forEach(function(id){
+        qs(id).addEventListener('change',cambiarContextoJornada);
+      });
+
+      qs('formConciliar').addEventListener('submit',async function(ev){
+        ev.preventDefault();
+        var mensaje=qs('resultadoConciliar');
+        mensaje.textContent='Consultando…';
+        try {
+          var res=await llamarServidor('ecreConciliarEnvio',{
+            adminToken:adminToken,sesionId:qs('conciliarSesion').value.trim(),
+            solicitudId:qs('conciliarSolicitud').value.trim()
+          });
+          mensaje.textContent=!res || !res.ok ? (res && res.mensaje || 'Consulta inconclusa.') :
+            res.encontrado ? 'Envío confirmado · '+res.registroId+' · '+mostrarFechaLima(res.fechaHoraServidor) :
+              'No se encontró un envío confirmado para esta referencia.';
+        } catch (_) { mensaje.textContent='Consulta inconclusa. Las respuestas no han cambiado.'; }
+      });
+
+      qs('sesEtapa').addEventListener('change',cambiarContextoJornada);
+      qs('sesNivel').addEventListener('change',cambiarContextoJornada);
+      qs('sesVigencia').addEventListener('change',pintarJornada);
+      qs('sesDuracion').addEventListener('input',pintarJornada);
+      qs('sesTodosGrados').addEventListener('click',function(){
+        var grados=Array.from(new Set(gruposDisponibles().map(function(g){return g.slice(0,g.lastIndexOf('|'));})));
+        gradosJornada = new Set(grados.every(function(g){return gradosJornada.has(g);}) ? [] : grados);
+        pintarJornada();
+      });
+      qs('sesTodasSecciones').addEventListener('click',function(){
+        var grupos=gruposDisponibles().filter(function(g){return gradosJornada.has(g.slice(0,g.lastIndexOf('|')));});
+        seleccionJornada = new Set(grupos.every(function(g){return seleccionJornada.has(g);}) ? [] : grupos);
+        pintarJornada();
+      });
+
+      qs('formNuevaSesion').addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        if (creandoJornada || !seleccionJornada.size || qs('btnCrearSesion').disabled) return;
+        creandoJornada=true;
+        pintarJornada();
+        informarEstado('Preparando la jornada…', 'warn');
+        try {
+          var payload = {adminToken:adminToken,anioLectivo:qs('sesAnio').value,areaCodigo:qs('sesArea').value,bloqueId:qs('sesBloque').value,
+            etapasPermitidas:qs('sesEtapa').value,nivelesPermitidos:qs('sesNivel').value,
+            grupos:Array.from(seleccionJornada),duracionMin:minutosJornada(),descripcionAula:'Jornada ECRE del AIP'};
+          var res = await llamarServidor('ecreCrearSesionDigitacion', payload);
+          if (!res || !res.ok) {
+            informarEstado((res && res.mensaje) || 'No se pudo iniciar la jornada.', 'error');
+            return;
+          }
+          ultimoTokenDigitacion = res.sesionToken;
+          ultimaJornadaId = res.sesionId;
+          alcanceUltimoToken = String(res.etapasPermitidas || payload.etapasPermitidas).split(',').map(function(e){return e.trim();});
+          qs('textoNuevoToken').textContent = res.sesionToken;
+          qs('linkAbrirConToken').setAttribute('href',urlDigitacion(payload.etapasPermitidas,res.sesionToken));
+          qs('cajaNuevoToken').classList.add('visible');
+          await cargarMenu();
+        } catch (err) {
+          informarEstado(err.message || 'Error al iniciar la jornada.', 'error');
+        } finally {
+          creandoJornada=false;
+          pintarJornada();
+        }
+      });
+
+      qs('btnCopiarToken').addEventListener('click', async function () {
+        if (!jornadaDisponible()) {
+          informarEstado('La jornada ya no está disponible. Inicie otra para copiar su enlace.', 'warn');
+          return;
+        }
+        try {
+          var enlace = new URL(qs('linkAbrirConToken').getAttribute('href'), window.location.href).href;
+          await navigator.clipboard.writeText(enlace);
+          informarEstado('Enlace autorizado copiado.', 'ok');
+        } catch (_) {
+          informarEstado('No se pudo copiar. Use el enlace «Abrir formulario autorizado» o el código manual.', 'warn');
+        }
+      });
+
+      document.querySelectorAll('.btn-etapa-sesion').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var etapa = btn.getAttribute('data-etapa');
+          qs('sesEtapa').value = etapa;
+          cambiarContextoJornada();
+          qs('panelJornadas').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          qs('sesNivel').focus();
+        });
+      });
+
+      document.querySelectorAll('.btn-abrir-digitacion').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var etapa = btn.getAttribute('data-etapa');
+          var destino = urlDigitacion(etapa, jornadaDisponible(etapa) ? ultimoTokenDigitacion : '');
+          window.open(destino, '_blank', 'noopener');
+        });
+      });
+
+      document.querySelectorAll('.btn-pendiente').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var modulo = btn.getAttribute('data-modulo') || 'Módulo';
+          var aviso = qs('avisoModuloPendiente');
+          aviso.classList.remove('hidden');
+          aviso.textContent = '«' + modulo + '» se encuentra identificado como PENDIENTE conforme al alcance aprobado de ECRE 1.0 — Fase Inicial. No se simulan cálculos ni reportes inexistentes.';
+          aviso.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      });
+
+      qs('btnMostrarConfig').addEventListener('click', function () {
+        qs('motorEvaluaciones').open = true;
+        qs('panelConfiguracion').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      qs('btnSincronizar').addEventListener('click', async function () {
+        qs('btnSincronizar').disabled = true;
+        informarEstado('Sincronizando con ECRE_IE22375…', 'warn');
+        try {
+          await cargarMenu();
+        } finally {
+          qs('btnSincronizar').disabled = false;
+        }
+      });
+
+      asegurarTransporte(function (err) {
+        if (err) {
+          informarEstado(err.message, 'error');
+          return;
+        }
+        cargarMenu();
+      });
+    })();
+  </script>
+</body>
+</html>

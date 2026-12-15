@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ECRE 1.0 — Entorno de Demostración (Datos Ficticios) · I.E. 22375 Santa Rosa</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --brand: #1e3a8a;
+      --brand-dark: #172554;
+      --accent-rosa: #9f1239;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    .banner {
+      background: #7c2d12;
+      color: #ffedd5;
+      padding: 10px 16px;
+      text-align: center;
+      font-size: 0.88rem;
+      font-weight: 700;
+      border-bottom: 2px solid #fdba74;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 22px 16px 56px;
+    }
+    .hero {
+      background: linear-gradient(135deg, var(--brand-dark), var(--brand));
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 26px 24px;
+      border-bottom: 4px solid var(--accent-rosa);
+    }
+    .hero h1 { margin: 4px 0; font-size: 1.85rem; font-weight: 900; }
+    .hero p { margin: 4px 0 0; color: #dbeafe; }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      margin-top: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    }
+    .card h2 { margin: 0 0 8px; font-size: 1.2rem; }
+    .card p { margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; }
+    .btn {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      gap: 8px;
+    }
+    .btn-primary { background: var(--brand); color: #ffffff; }
+    .btn-primary:hover { background: var(--brand-dark); }
+    .btn-success { background: #047857; color: #ffffff; }
+    .btn-success:hover { background: #065f46; }
+    .btn-outline { background: #ffffff; color: var(--ink); border-color: var(--border); }
+    .btn-outline:hover { background: #f8fafc; }
+    code {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-weight: 700;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 14px 0;
+    }
+    .tab-btn {
+      min-height: 40px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--brand);
+      color: #ffffff;
+      border-color: var(--brand);
+    }
+    .sheet-viewer {
+      overflow-x: auto;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      background: #ffffff;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      background: #f8fafc;
+      font-weight: 800;
+      color: #334155;
+    }
+    @media (max-width: 780px) {
+      .cards { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    ENTORNO AISLADO DE DEMOSTRACIÓN ECRE 1.0 — DATOS 100 % SINTÉTICOS (Sin conexión a base real ni módulos existentes)
+  </div>
+
+  <main class="container">
+    <header class="hero">
+      <div style="font-size:0.86rem;font-weight:700;color:#bfdbfe;">I.E. N.° 22375 — Santa Rosa · San José de los Molinos, Ica</div>
+      <h1>ECRE 1.0 — Fase Inicial (Demostración Funcional)</h1>
+      <p>Evaluación Censal Regional de Estudiantes · Separación entre Menú Administrativo y Formulario de Digitación</p>
+    </header>
+
+    <section class="cards" aria-label="Interfaces de demostración">
+      <article class="card">
+        <h2>1. Formulario de Digitación (Aula de Innovación — 15 PC)</h2>
+        <p>
+          Interfaz independiente para transcribir alternativas marcadas mediante teclado rápido (<code>A</code>, <code>B</code>, <code>C</code>, <code>D</code>, <code>Espacio</code> para blanco) o mouse. Sin claves ni puntajes.
+        </p>
+        <p style="font-size:0.86rem;">Sesión sintética lista: <code>ECRE-DEMO01-AIP15</code></p>
+        <a href="apps-script/Digitacion.html?demo=1#sesion=ECRE-DEMO01-AIP15" class="btn btn-success">Abrir Formulario de Digitación</a>
+      </article>
+
+      <article class="card">
+        <h2>2. Menú Principal ECRE (Panel Administrativo)</h2>
+        <p>
+          Tarjetas de Entrada, Proceso y Salida, accesos secundarios (con módulos futuros identificados como pendientes), año configurable y sesiones temporales.
+        </p>
+        <p style="font-size:0.86rem;">Clave administrativa sintética: <code>DEMO-ECRE-22375</code></p>
+        <a href="apps-script/Menu.html?demo=1" class="btn btn-primary">Abrir Menú Principal ECRE</a>
+      </article>
+    </section>
+
+    <section class="card" style="margin-top:18px;" aria-labelledby="tituloSimulador">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <h2 id="tituloSimulador" style="margin:0;">Simulador del Libro Privado <code>ECRE_IE22375</code> (6 Hojas)</h2>
+          <p style="margin:4px 0 0;">Inspeccione en vivo cómo se almacenan las alternativas originales sin transformación y los eventos de auditoría.</p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button id="btnRefrescarTablas" type="button" class="btn btn-outline">Actualizar vista</button>
+          <button id="btnToggleFallo" type="button" class="btn btn-outline">Simular error de almacenamiento: OFF</button>
+          <button id="btnReiniciarDemo" type="button" class="btn btn-outline">Restaurar datos ficticios</button>
+        </div>
+      </div>
+
+      <div id="tabsHojas" class="tabs" role="tablist" aria-label="Hojas simuladas de ECRE_IE22375"></div>
+      <div id="visorHoja" class="sheet-viewer"></div>
+    </section>
+  </main>
+
+  <script src="demo/ecre-demo-bridge.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      var hojas = ['RESPUESTAS', 'SESIONES', 'EVALUACIONES', 'BLOQUES', 'PADRON', 'CONFIGURACION', 'AUDITORIA'];
+      var hojaActiva = 'RESPUESTAS';
+      var ctrl = window.__ECRE_DEMO_CONTROL__;
+
+      function actualizarBotonFallo() {
+        var modo = ctrl.obtenerFalloSimulado();
+        var btn = document.getElementById('btnToggleFallo');
+        btn.textContent = modo === 'STORAGE_ERROR'
+          ? 'Simular error de almacenamiento: ACTIVO'
+          : 'Simular error de almacenamiento: OFF';
+        btn.style.borderColor = modo === 'STORAGE_ERROR' ? '#ef4444' : '#cbd5e1';
+        btn.style.color = modo === 'STORAGE_ERROR' ? '#b91c1c' : '#0f172a';
+      }
+
+      function pintarTabs() {
+        var cont = document.getElementById('tabsHojas');
+        cont.textContent = '';
+        var db = ctrl.leerBase();
+        hojas.forEach(function (nombre) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'tab-btn' + (hojaActiva === nombre ? ' active' : '');
+          var cant = (db[nombre] || []).length;
+          b.textContent = nombre + ' (' + cant + ')';
+          b.addEventListener('click', function () {
+            hojaActiva = nombre;
+            pintarTabs();
+            pintarTabla();
+          });
+          cont.appendChild(b);
+        });
+      }
+
+      function pintarTabla() {
+        var cont = document.getElementById('visorHoja');
+        cont.textContent = '';
+        var db = ctrl.leerBase();
+        var filas = db[hojaActiva] || [];
+        if (filas.length === 0) {
+          var vacio = document.createElement('p');
+          vacio.style.padding = '16px';
+          vacio.style.margin = '0';
+          vacio.style.color = '#64748b';
+          vacio.textContent = 'La hoja ' + hojaActiva + ' aún no tiene filas registradas en esta sesión de demostración.';
+          cont.appendChild(vacio);
+          return;
+        }
+        var cols = Object.keys(filas[0]);
+        var table = document.createElement('table');
+        var thead = document.createElement('thead');
+        var trh = document.createElement('tr');
+        cols.forEach(function (c) {
+          var th = document.createElement('th');
+          th.textContent = c;
+          trh.appendChild(th);
+        });
+        thead.appendChild(trh);
+        table.appendChild(thead);
+
+        var tbody = document.createElement('tbody');
+        filas.forEach(function (fila) {
+          var tr = document.createElement('tr');
+          cols.forEach(function (c) {
+            var td = document.createElement('td');
+            td.textContent = fila[c] == null ? '' : String(fila[c]);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        cont.appendChild(table);
+      }
+
+      document.getElementById('btnRefrescarTablas').addEventListener('click', function () {
+        pintarTabs();
+        pintarTabla();
+      });
+
+      document.getElementById('btnToggleFallo').addEventListener('click', function () {
+        var actual = ctrl.obtenerFalloSimulado();
+        ctrl.fijarFalloSimulado(actual === 'STORAGE_ERROR' ? '' : 'STORAGE_ERROR');
+        actualizarBotonFallo();
+      });
+
+      document.getElementById('btnReiniciarDemo').addEventListener('click', function () {
+        ctrl.reiniciarBase();
+        actualizarBotonFallo();
+        pintarTabs();
+        pintarTabla();
+      });
+
+      window.addEventListener('storage', function () {
+        pintarTabs();
+        pintarTabla();
+        actualizarBotonFallo();
+      });
+
+      actualizarBotonFallo();
+      pintarTabs();
+      pintarTabla();
+    })();
+  </script>
+</body>
+</html>
