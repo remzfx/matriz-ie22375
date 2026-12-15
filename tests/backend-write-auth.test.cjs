@@ -248,6 +248,13 @@ for (const [file, name, action] of [
     }
     if(name==='subirRegistroNube')Object.assign(context,{IERegistroAcademico:{canonical:JSON.stringify},baselineAcademica:()=>({version:0,baseline:'not-synchronized'}),prepararVersionAcademica:async()=>true,informeSiagie:()=>({ok:true}),saveStore:()=>{},dirtyAcademico:()=>{}});
     if(name==='subirRegistroNube')require('./reconcile-fixture.cjs').mockUpload(context,context.baselineAcademica());
+    if (secondary) {
+      Object.assign(context.window.__IE_SES,{role:'docente',asignaciones:{'Matemática':['1|A']}});
+      context.IEStudents={validToken:()=>token};
+      context.IEMatrixTeachers={peek:()=>[{nombre:'Test Secondary'}]};
+      for(const helper of ['normalizarClaveAulaSec','areaVisibleSesion','aulaPermitidaSesionSec'])
+        new vm.Script(clientFunction(file,helper)).runInContext(context);
+    }
     if (admin) new vm.Script(clientFunction(file, 'tokenSesionAdmin')).runInContext(context);
     if(name==='subirDocentesNube'){
       context.confirm=()=>true;
