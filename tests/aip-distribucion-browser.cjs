@@ -23,7 +23,7 @@ async function run(){
    const url=route.request().url();
    if(url==='https://aip.fixture.invalid/')return route.fulfill({contentType:'text/html',body:code.replace(/const CLOUD_API_URL = '[^']+';/,"const CLOUD_API_URL = '"+fake+"';")});
    if(url==='https://cdn.tailwindcss.com/')return route.fulfill({contentType:'text/javascript',body:process.env.IE_AIP_TAILWIND?fs.readFileSync(process.env.IE_AIP_TAILWIND,'utf8'):"document.head.insertAdjacentHTML('beforeend','<style>.hidden{display:none!important}</style>')"});
-   for(const f of ['layout-shells.css','aip-colegiado.js','aip-distribucion.js','aip-estadisticas.js', 'aip-paquete.js'])if(url==='https://aip.fixture.invalid/'+f)return route.fulfill({contentType:f.endsWith('.css')?'text/css':'text/javascript',body:modules.get(f)??fs.readFileSync(f,'utf8')});
+   for(const f of ['layout-shells.css','aip-colegiado.js','aip-distribucion.js','aip-estadisticas.js', 'aip-paquete.js','aip-reportes.js'])if(url==='https://aip.fixture.invalid/'+f)return route.fulfill({contentType:f.endsWith('.css')?'text/css':'text/javascript',body:modules.get(f)??fs.readFileSync(f,'utf8')});
    if(url===fake){
     const body=route.request().postDataJSON();requests.push(body.action);
     if(body.action==='saveaip'){

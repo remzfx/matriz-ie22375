@@ -27,7 +27,7 @@ async function measure(browser,width,version,name){
     fs.readFileSync(process.env.IE_AIP_TAILWIND,'utf8'):"document.head.insertAdjacentHTML('beforeend','<style>.hidden{display:none!important}</style>')"});
    if(url.origin!==origin){external.push(url.href);return route.abort();}
    const file=url.pathname==='/'?'aula_innovacion.html':url.pathname.slice(1);
-   if(!['aula_innovacion.html','layout-shells.css','aip-colegiado.js','aip-distribucion.js','aip-estadisticas.js','aip-paquete.js'].includes(file))return route.fulfill({status:404});
+   if(!['aula_innovacion.html','layout-shells.css','aip-colegiado.js','aip-distribucion.js','aip-estadisticas.js','aip-paquete.js',...(refs[version]?[]:['aip-reportes.js'])].includes(file))return route.fulfill({status:404});
    let contents=refs[version]?execFileSync('git',['show',refs[version]+':'+file],{encoding:'utf8'}):fs.readFileSync(file,'utf8');
    if(file.endsWith('.html'))contents=contents.replace(/const CLOUD_API_URL = '[^']+';/,"const CLOUD_API_URL = 'https://backend.fixture.invalid/exec';");
    const contentType=file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'text/javascript';
