@@ -1704,6 +1704,16 @@ window.__IE_gradoOK = function(gradoVal) {
             return `${estado.bimestre}|${estado.grado}|${estado.seccion || 'UNICA'}`;
         }
         function getTotalEstudiantes() {
+            // Excepción temporal SIAGIE para el cierre del IV bimestre 2026.
+            if (estado.bimestre === 'IV' && new Date().toLocaleDateString('es-PE', {year: 'numeric', timeZone: 'America/Lima'}) === '2026') {
+                const totales = {
+                    '1A': 30, '1B': 28, '2A': 30, '2B': 28,
+                    '3A': 30, '3B': 26, '4A': 27, '4B': 26, '5ÚNICA': 29
+                };
+                const grado = String(estado.grado).replace(/°$/, '');
+                const aula = grado + normalizarSeccionBD(estado.seccion);
+                if (Object.prototype.hasOwnProperty.call(totales, aula)) return totales[aula];
+            }
             return totalEstudiantesDesdeBD(estado.grado, estado.seccion);
         }
         function setTotalEstudiantes(val, ts) {
