@@ -77,6 +77,11 @@ const edits={
   ]
  ],
  "primaria.html": [
+  // Exact teacher renewal changes only, for pre-renewal snapshots.
+  ["            const carga = cargarDocentesOficialesMatriz;\n            if (carga.pendiente) return carga.pendiente;\n            window.clearTimeout(carga.timer);\n            try {\n                carga.pendiente = IEMatrixTeachers.load(CLOUD_API_URL);\n                await carga.pendiente;\n                carga.timer = window.setTimeout(() => {\n                    if (!document.hidden && IEStudents.validToken()) cargarDocentesOficialesMatriz();\n                }, 10 * 60 * 1000);\n            } catch(e) {\n                mostrarToast(IEStudents.validToken() ? 'No se pudo verificar el docente. Reintente con Subir Nube.' : 'Sesión vencida. Vuelva a ingresar.', 'error');\n            } finally { carga.pendiente = null; }\n","            try { await IEMatrixTeachers.load(CLOUD_API_URL); }\n            catch(e) { mostrarToast('No se pudo actualizar el docente oficial desde Admin.', 'error'); }\n"],
+  ["        function renovarDocenteSiFalta() {\n            if (!document.hidden && typeof IEMatrixTeachers !== 'undefined' && IEStudents.validToken() && !IEMatrixTeachers.peek() && !cargarDocentesOficialesMatriz.pendiente) cargarDocentesOficialesMatriz();\n        }\n        document.addEventListener('visibilitychange', renovarDocenteSiFalta);\n        window.addEventListener('online', renovarDocenteSiFalta);\n\n",""],
+  ["        async function subirNube() {\n","        function subirNube() {\n"],
+  ["            if (typeof IEMatrixTeachers !== 'undefined' && !IEMatrixTeachers.peek() && !cargarDocentesOficialesMatriz.pendiente) {\n                const contexto = cloudClave(estado.areaActual), token = IEStudents.validToken();\n                await cargarDocentesOficialesMatriz();\n                if (!IEMatrixTeachers.peek() || token !== IEStudents.validToken() || contexto !== cloudClave(estado.areaActual) || impedirEdicionPeriodo()) return;\n            }\n",""],
   [
    "<script src=\"academic-reset.js\"></script>\n<script src=\"academic-reset-client.js\"></script>\n",
    ""
