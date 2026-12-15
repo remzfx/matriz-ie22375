@@ -3591,10 +3591,13 @@ window.__IE_gradoOK = function(gradoVal) {
 
         async function subirNube() {
             if (impedirEdicionPeriodo()) return;
-            if (typeof IEMatrixTeachers !== 'undefined' && !IEMatrixTeachers.peek() && !cargarDocentesOficialesMatriz.pendiente) {
+            if (typeof IEMatrixTeachers !== 'undefined' && (cargarDocentesOficialesMatriz.pendiente || !IEMatrixTeachers.peek())) {
                 const contexto = cloudClave(estado.areaActual), token = IEStudents.validToken();
-                await cargarDocentesOficialesMatriz();
-                if (!IEMatrixTeachers.peek() || token !== IEStudents.validToken() || contexto !== cloudClave(estado.areaActual) || impedirEdicionPeriodo()) return;
+                try { await (cargarDocentesOficialesMatriz.pendiente || cargarDocentesOficialesMatriz()); }
+                catch(e) { return; } // La renovación ya informa el error.
+                if (!token || token !== IEStudents.validToken() || token !== window.__IE_SES?.token || !IEMatrixTeachers.peek()) return;
+                if (contexto !== cloudClave(estado.areaActual) || impedirEdicionPeriodo()) return;
+                if (!window.__IE_gradoOK(estado.grado) || (estado.areaActual && !window.__IE_areasOK(estado.areaActual))) return;
             }
             try { if (typeof IEMatrixTeachers === 'undefined' || !IEMatrixTeachers.peek()) throw new Error('Espera mientras se verifica el docente responsable'); }
             catch(e) { mostrarToast(e.message, 'error'); return; }
