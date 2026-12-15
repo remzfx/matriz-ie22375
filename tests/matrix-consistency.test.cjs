@@ -175,7 +175,7 @@ function uploadFixture(file) {
     const ESTRUCTURA_AREAS={'Matemática':{competencias:[],color:'',textColor:'',icon:''}};
     function calcularResumenArea(){return {inicio:0,proceso:0,previsto:0,destacado:0}};`);
   const names=primary?['getNombreDocente','nombreDocenteParaSubir','syncInputDocente','enviarAreaANube']:
-    ['getDocenteArea','docenteAreaParaSubir','renderizarAreaHeader'];
+    ['getDocenteArea','docenteAreaParaSubir','renderizarAreaHeader','cloudClave','normalizarClaveAulaSec','aulaPermitidaSesionSec','areaVisibleSesion','renovarDocenteSiFalta'];
   for(const name of [...names,'cargarDocentesOficialesMatriz','subirNube','mostrarVistaTabla'])f.run(extract(file,name));
   return {...f,s,payloads,messages,send:()=>primary?f.c.enviarAreaANube('Matemática'):f.c.subirNube()};
 }
@@ -187,11 +187,11 @@ for(const file of ['primaria.html','secundaria.html']) {
     const primary=file==='primaria.html',dialogs=primary&&observeDialog(f.c);
     const click=f.c.subirNube();assert.equal(f.payloads.length,0);
     if(primary)assert.equal(dialogs(),0);
-    else assert.ok(f.messages.some(message=>message.includes('Espera mientras se verifica el docente responsable')));
+    else await f.c.subirNube(); // Segundo clic mientras se verifica el primer envío.
     resolve(f.s.post({action:'loadmatrixteachers',token:f.c.IEStudents.validToken()}));await pending;
     await click;if(primary)assert.equal(dialogs(),1);
-    assert.equal(f.payloads.length,0);
-    await f.send();assert.equal(f.payloads.length,1);assert.equal(f.payloads[0].action,'saveArea');
+    if(primary){assert.equal(f.payloads.length,0);await f.send();}
+    assert.equal(f.payloads.length,1);assert.equal(f.payloads[0].action,'saveArea');
     assert.equal(f.payloads[0].docente,file==='primaria.html'?'Test Primary':'Test Secondary');
   });
   test(file+': official cache permits upload while a teacher refresh is slow',async()=>{
@@ -285,4 +285,39 @@ test('Primaria loadNivel uses its session independently of teacher cache',async(
   await c.bajarNube();
   assert.deepEqual(f.payloads,[{action:'loadNivel',nivel:'primaria',token:c.IEStudents.validToken()}]);
   assert.equal(c.IEMatrixTeachers.peek(),null);
+});
+test('Secundaria renews on expiry, return and reconnection without saving',async()=>{
+  const f=uploadFixture('secundaria.html'),c=f.c;
+  let now=Date.now();c.Date={now:()=>now};
+  await c.cargarDocentesOficialesMatriz();
+  for(const hidden of [false,true]){
+    assert.equal(c.window.timer.ms,600000);
+    now+=600001;c.document.hidden=hidden;c.window.timer.fn();
+    if(hidden){assert.equal(f.calls.length,2);c.document.hidden=false;}
+    c.renovarDocenteSiFalta();c.renovarDocenteSiFalta();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(c.IEMatrixTeachers.nombre('secundaria','1°','A','Matemática'),'Test Secondary');
+  }
+  assert.equal(f.calls.length,3);assert.equal(f.payloads.length,0);
+});
+test('Secundaria checks exact classroom, session and period after one shared lookup',async()=>{
+  for(const change of ['none','reject','token','grado','seccion','areaActual','bimestre','permission','closed']){
+    const f=uploadFixture('secundaria.html'),c=f.c;
+    Object.assign(c.window.__IE_SES,{role:'docente',asignaciones:{'Matemática':['1|A']}});
+    f.run("estado.datos['I|1°|A']={'Matemática':{C1:{inicio:1}}}");
+    const before=f.run('JSON.stringify(estado.datos)');
+    let calls=0,resolve,reject;
+    c.IEStudents.fetchJSON=()=>{calls++;return new Promise((ok,fail)=>{resolve=ok;reject=fail})};
+    const click=f.send();await f.send();assert.equal(calls,1);
+    if(change==='token')c.window.__IE_SES.token='other';
+    if(['grado','seccion','areaActual','bimestre'].includes(change))f.run("estado."+change+"='B'");
+    if(change==='permission')c.window.__IE_SES.asignaciones['Matemática']=['1|B'];
+    if(change==='closed')c.impedirEdicionPeriodo=()=>true;
+    if(change==='reject')reject(Error('offline'));
+    else resolve(f.s.post({action:'loadmatrixteachers',token:c.IEStudents.validToken()}));
+    await click;
+    assert.equal(f.payloads.length,change==='none'?1:0,change);
+    assert.equal(f.run('JSON.stringify(estado.datos)'),before);
+    assert.equal(c.subirNube.enCurso,false);
+  }
 });
