@@ -286,3 +286,19 @@ test('Primaria loadNivel uses its session independently of teacher cache',async(
   assert.deepEqual(f.payloads,[{action:'loadNivel',nivel:'primaria',token:c.IEStudents.validToken()}]);
   assert.equal(c.IEMatrixTeachers.peek(),null);
 });
+test('Secundaria renews on expiry, return and reconnection without saving',async()=>{
+  const f=uploadFixture('secundaria.html'),c=f.c;
+  f.run(extract('secundaria.html','renovarDocenteSiFalta'));
+  let now=Date.now();c.Date={now:()=>now};
+  await c.cargarDocentesOficialesMatriz();
+  for(const hidden of [false,true]){
+    assert.equal(c.window.timer.ms,600000);
+    now+=600001;c.document.hidden=hidden;c.window.timer.fn();
+    if(hidden){assert.equal(f.calls.length,2);c.document.hidden=false;}
+    c.renovarDocenteSiFalta();c.renovarDocenteSiFalta();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(f.node('areaHeader').innerHTML,/Test Secondary/);
+    assert.equal(c.IEMatrixTeachers.nombre('secundaria','1°','A','Matemática'),'Test Secondary');
+  }
+  assert.equal(f.calls.length,3);assert.equal(f.payloads.length,0);
+});

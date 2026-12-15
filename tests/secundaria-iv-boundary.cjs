@@ -16,7 +16,11 @@ const addition=String.raw`            // Excepción temporal SIAGIE para el cier
 `;
 
 module.exports=function historicalSecondary(source){
-  const text=source.replace(/\r\n/g,'\n');
+  let text=source.replace(/\r\n/g,'\n');
+  // Reverse only the exact teacher refresh block, then verify the PR 137 digest.
+  if(createHash('sha256').update(text).digest('hex')==='2145685727c8b07a7f9c3c349eb1722225203949a21ca726ed9d9d0744d28414'){
+    text=text.replace("        async function cargarDocentesOficialesMatriz() {\n            const carga = cargarDocentesOficialesMatriz;\n            if (carga.pendiente) return carga.pendiente;\n            window.clearTimeout(carga.timer);\n            try {\n                carga.pendiente = IEMatrixTeachers.load(CLOUD_API_URL);\n                await carga.pendiente;\n                carga.timer = window.setTimeout(() => {\n                    if (!document.hidden && IEStudents.validToken()) cargarDocentesOficialesMatriz();\n                }, 10 * 60 * 1000);\n            } catch(e) {\n                mostrarToast(IEStudents.validToken() ? 'No se pudo verificar el docente. Vuelva a la pestaña para reintentar.' : 'Sesión vencida. Vuelva a ingresar.', 'error');\n            } finally { carga.pendiente = null; }\n            if (estado.areaActual) renderizarAreaHeader();\n        }\n\n        function renovarDocenteSiFalta() {\n            if (!document.hidden && typeof IEMatrixTeachers !== 'undefined' && IEStudents.validToken() && !IEMatrixTeachers.peek() && !cargarDocentesOficialesMatriz.pendiente) cargarDocentesOficialesMatriz();\n        }\n        document.addEventListener('visibilitychange', renovarDocenteSiFalta);\n        window.addEventListener('online', renovarDocenteSiFalta);\n\n",()=>"        async function cargarDocentesOficialesMatriz() {\n            try { await IEMatrixTeachers.load(CLOUD_API_URL); }\n            catch(e) { mostrarToast('No se pudo actualizar el docente oficial desde Admin.', 'error'); }\n            if (estado.areaActual) renderizarAreaHeader();\n        }\n\n");
+  }
   if(createHash('sha256').update(text).digest('hex')!==approved)return source;
   return text.replace(addition,'');
 };
