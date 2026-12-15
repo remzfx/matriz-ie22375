@@ -25,7 +25,7 @@ function frontend(s,role,user) {
       classList:{add(){},remove(){},toggle(){}},parentElement:{classList:{add(){},remove(){}}}});
     return nodes.get(id);
   }
-  const c=vm.createContext({window:{},Date,console,
+  const c=vm.createContext({window:{clearTimeout(){},setTimeout(fn,ms){this.timer={fn,ms};}},Date,console,
     sessionStorage:{getItem:k=>entries.get(k)||null,setItem:(k,v)=>entries.set(k,v),removeItem:k=>entries.delete(k)},
     IEStudents:{validToken:()=>token,fetchJSON:async(api,options)=>{const body=JSON.parse(options.body);calls.push(body);return s.post(body);}},
     document:{getElementById:node,querySelectorAll:()=>[]},mostrarToast(){},
@@ -184,9 +184,13 @@ for(const file of ['primaria.html','secundaria.html']) {
     const f=uploadFixture(file);let resolve;
     f.c.IEStudents.fetchJSON=()=>new Promise(r=>{resolve=r});
     const pending=f.c.cargarDocentesOficialesMatriz();
-    await f.c.subirNube();assert.equal(f.payloads.length,0);
-    assert.ok(f.messages.some(message=>message.includes('Espera mientras se verifica el docente responsable')));
+    const primary=file==='primaria.html',dialogs=primary&&observeDialog(f.c);
+    const click=f.c.subirNube();assert.equal(f.payloads.length,0);
+    if(primary)assert.equal(dialogs(),0);
+    else assert.ok(f.messages.some(message=>message.includes('Espera mientras se verifica el docente responsable')));
     resolve(f.s.post({action:'loadmatrixteachers',token:f.c.IEStudents.validToken()}));await pending;
+    await click;if(primary)assert.equal(dialogs(),1);
+    assert.equal(f.payloads.length,0);
     await f.send();assert.equal(f.payloads.length,1);assert.equal(f.payloads[0].action,'saveArea');
     assert.equal(f.payloads[0].docente,file==='primaria.html'?'Test Primary':'Test Secondary');
   });
@@ -219,3 +223,66 @@ for(const file of ['primaria.html','secundaria.html']) {
     assert.doesNotMatch(f.node('tablaInfoDocente').textContent,/Pendiente de verificar|Sin registrar/);
   });
 }
+for(const role of ['admin','docente']) test('Primaria renews expired teacher for '+role+' without uploading',async()=>{
+  const f=uploadFixture('primaria.html'),c=f.c;
+  if(role==='admin')f.setToken(f.s.token('admin','admin'));
+  let now=Date.now();c.Date={now:()=>now};
+  await c.cargarDocentesOficialesMatriz();
+  assert.equal(f.node('nombreDocente').value,'Test Primary');
+  assert.equal(c.window.timer.ms,600000);
+  now+=600001;assert.equal(c.IEMatrixTeachers.peek(),null);
+  c.window.timer.fn();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.calls.length,2);
+  assert.equal(c.IEMatrixTeachers.peek().length>0,true);
+  assert.equal(f.node('nombreDocente').value,'Test Primary');
+  assert.equal(f.payloads.length,0);
+});
+function observeDialog(c){
+  let count=0;
+  c.window.__IE_gradoOK=c.window.__IE_areasOK=()=>true;
+  c.areasConDatosDelGrado=()=>[];
+  const get=c.document.getElementById;
+  c.document.getElementById=id=>id==='modalSubirNube'?null:get(id);
+  c.document.createElement=()=>({addEventListener(){}});
+  c.document.body={appendChild(){count++}};
+  return ()=>count;
+}
+test('Primaria shares one pending renewal and checks authorization again before opening',async()=>{
+  for(const change of ['none','reject','token','context','grade','area','closed']){
+    const f=uploadFixture('primaria.html'),c=f.c,dialogs=observeDialog(c);
+    let calls=0,resolve,reject;
+    c.IEStudents.fetchJSON=()=>{calls++;return new Promise((ok,fail)=>{resolve=ok;reject=fail})};
+    c.cloudClave=area=>area;
+    const renewal=c.cargarDocentesOficialesMatriz(),click=c.subirNube();
+    assert.equal(calls,1);assert.equal(dialogs(),0);
+    if(change==='token')c.window.__IE_SES.token='other';
+    if(change==='context')f.run("estado.areaActual='Comunicación'");
+    if(change==='grade')c.window.__IE_gradoOK=()=>false;
+    if(change==='area')c.window.__IE_areasOK=()=>false;
+    if(change==='closed')c.impedirEdicionPeriodo=()=>true;
+    if(change==='reject')reject(Error('offline'));
+    else resolve(f.s.post({action:'loadmatrixteachers',token:c.IEStudents.validToken()}));
+    await Promise.all([renewal,click]);
+    assert.equal(dialogs(),change==='none'?1:0,change);
+    assert.equal(calls,1);assert.equal(f.payloads.length,0);
+  }
+});
+test('Primaria retries failed lookup before upload dialog and rejects expired session',async()=>{
+  const f=uploadFixture('primaria.html'),c=f.c,fetchJSON=c.IEStudents.fetchJSON;
+  c.IEStudents.fetchJSON=async()=>{throw Error('offline')};
+  await c.cargarDocentesOficialesMatriz();
+  assert.equal(c.IEMatrixTeachers.peek(),null);
+  c.IEStudents.fetchJSON=fetchJSON;
+  const dialogs=observeDialog(c);
+  await c.subirNube();
+  assert.equal(dialogs(),1);assert.equal(f.node('nombreDocente').value,'Test Primary');
+  f.setToken('');await c.subirNube();assert.equal(dialogs(),1);assert.equal(f.payloads.length,0);
+});
+test('Primaria loadNivel uses its session independently of teacher cache',async()=>{
+  const f=uploadFixture('primaria.html'),c=f.c;
+  c.confirm=()=>true;c.URLSearchParams=URLSearchParams;
+  for(const name of ['fetchLecturaNube','bajarNube'])f.run(extract('primaria.html',name));
+  await c.bajarNube();
+  assert.deepEqual(f.payloads,[{action:'loadNivel',nivel:'primaria',token:c.IEStudents.validToken()}]);
+  assert.equal(c.IEMatrixTeachers.peek(),null);
+});

@@ -128,7 +128,7 @@ test('EF specialist with no selected area can upload authorized progress with it
   f.node('modalSubirNube').remove=()=>{};let modal;
   f.c.document.createElement=()=>({addEventListener(){}});f.c.document.body={appendChild:node=>{modal=node;}};
   f.c.fetch=async(url,options)=>{const body=JSON.parse(options.body);payloads.push(body);return {text:async()=>JSON.stringify(s.post(body))};};
-  for(const name of ['getNombreDocente','getDato','areasConDatosDelGrado','nombreDocenteParaSubir','enviarAreaANube','ejecutarSubidaAreas','cerrarModalSubirNube','subirNube'])f.run(matrixExtract('primaria.html',name));
+  for(const name of ['getNombreDocente','getDato','areasConDatosDelGrado','nombreDocenteParaSubir','enviarAreaANube','ejecutarSubidaAreas','cerrarModalSubirNube','cargarDocentesOficialesMatriz','subirNube'])f.run(matrixExtract('primaria.html',name));
   assert.equal(f.c.getNombreDocente(),'Synthetic Specialist');
   f.c.subirNube();assert.ok(modal);assert.doesNotMatch(modal.innerHTML,/Comunicación/);assert.equal(messages.length,0);
   await f.c.ejecutarSubidaAreas(f.c.areasConDatosDelGrado());assert.equal(payloads.length,1);assert.equal(payloads[0].area,'Educación Física');assert.equal(payloads[0].docente,'Synthetic Specialist');
