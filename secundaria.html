@@ -1633,7 +1633,7 @@ window.__IE_gradoOK = function(gradoVal) {
                     if (!document.hidden && IEStudents.validToken()) cargarDocentesOficialesMatriz();
                 }, 10 * 60 * 1000);
             } catch(e) {
-                mostrarToast(IEStudents.validToken() ? 'No se pudo verificar el docente. Reintente con Subir Nube.' : 'Sesión vencida. Vuelva a ingresar.', 'error');
+                mostrarToast(IEStudents.validToken() ? 'No se pudo verificar el docente. Vuelva a la pestaña para reintentar.' : 'Sesión vencida. Vuelva a ingresar.', 'error');
             } finally { carga.pendiente = null; }
             if (estado.areaActual) renderizarAreaHeader();
         }
@@ -4135,22 +4135,13 @@ window.__IE_gradoOK = function(gradoVal) {
         }
 
         async function subirNube() {
-            if (subirNube.enCurso || impedirEdicionPeriodo()) return;
-            subirNube.enCurso = true;
+            if (impedirEdicionPeriodo()) return;
             try {
                 const area = estado.areaActual;
                 if (!area) {
                     mostrarToast('Primero selecciona un área para subir', 'error');
                     return;
                 }
-                const token = IEStudents.validToken(), contexto = cloudClave(area);
-                if (!IEMatrixTeachers.peek()) {
-                    try { await (cargarDocentesOficialesMatriz.pendiente || cargarDocentesOficialesMatriz()); }
-                    catch(e) { return; } // La renovación ya informa el error.
-                    if (!IEMatrixTeachers.peek() || contexto !== cloudClave(estado.areaActual) || impedirEdicionPeriodo()) return;
-                }
-                if (!token || token !== IEStudents.validToken() || token !== window.__IE_SES?.token) return;
-                if (!aulaPermitidaSesionSec(estado.grado, estado.seccion) || !areaVisibleSesion(area)) return;
                 // Datos solo de ESTA área en el bimestre/grado/sección actual
                 const ctxKey = `${estado.bimestre}|${estado.grado}|${estado.seccion || 'UNICA'}`;
                 const areaData = (estado.datos[ctxKey] && estado.datos[ctxKey][area])
@@ -4195,7 +4186,7 @@ window.__IE_gradoOK = function(gradoVal) {
             } catch (err) {
                 console.error(err);
                 mostrarToast('Error al subir: ' + (err.message || err), 'error');
-            } finally { subirNube.enCurso = false; }
+            }
         }
 
         async function bajarNube() {
