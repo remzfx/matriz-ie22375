@@ -2614,11 +2614,12 @@ function primeraCorreccionMasiva(comp, id, registrar) {
   let memoria=primeraCorreccionMasiva.memoria;
   if(!memoria||memoria.scope!==scope)memoria=primeraCorreccionMasiva.memoria={scope,celdas:new Map()};
   if(!scope)return false;
-  // loadStore reconstruye objetos al renderizar; conservar solo esa transición verificada.
+  // N2 reconstruye las entradas dentro del mismo mapa. Exigir siempre la firma completa.
+  const vigente=(o,nota)=> (o.nota===nota || (o.mapa && o.mapa===store.finales)) && o.firma===JSON.stringify(nota);
   if(registrar==='prepararRender'){
     const celdas=[];
     memoria.celdas.forEach((o,k)=>{
-      if(o.nota===store.finales[k]&&o.firma===JSON.stringify(store.finales[k]))celdas.push([k,o]);
+      if(vigente(o,store.finales[k]))celdas.push([k,o]);
       else memoria.celdas.delete(k);
     });
     return {memoria,celdas};
@@ -2634,12 +2635,12 @@ function primeraCorreccionMasiva(comp, id, registrar) {
   }
   const k=finalKey(comp,id),nota=store.finales[k];
   if(registrar){
-    if(nota&&!nota.borrado)memoria.celdas.set(k,{nota,firma:JSON.stringify(nota)});
+    if(nota&&!nota.borrado)memoria.celdas.set(k,{nota,firma:JSON.stringify(nota),mapa:typeof IERegistroNotas2UI!=='undefined'?store.finales:null});
     return false;
   }
   const oportunidad=memoria.celdas.get(k);
   if(!oportunidad)return false;
-  if(oportunidad.nota!==nota||oportunidad.firma!==JSON.stringify(nota)){
+  if(!vigente(oportunidad,nota)){
     memoria.celdas.delete(k);return false;
   }
   return true;
@@ -3585,7 +3586,15 @@ function calificarAreaMasiva(val) {
   const c=ctxBase();
   if (!confirm('Asignar '+val+' a todas las competencias trabajadas del área '+c.area+' · '+c.grado+'° '+c.seccion+' · Bim '+c.bim+' ('+alumnos.length+' estudiantes). Se reemplazarán las notas existentes, conservando las conclusiones. ¿Continuar?')) return false;
   let cambios=0;
-  alumnos.forEach(al=>comps.forEach(cp=>{if(aplicarFinalManual(cp,studentKey(al),val,true)){cambios++;if(typeof primeraCorreccionMasiva==='function')primeraCorreccionMasiva(cp,studentKey(al),true);}}));
+  alumnos.forEach(al=>comps.forEach(cp=>{
+    const id=studentKey(al);
+    if(aplicarFinalManual(cp,id,val,true))cambios++;
+    else {
+      const previa=store.finales[finalKey(cp,id)];
+      if(!previa || (previa.nivel || numToLetter(previa.nota20))!==val)return;
+    }
+    if(typeof primeraCorreccionMasiva==='function')primeraCorreccionMasiva(cp,id,true);
+  }));
   renderFinales();
   toast(cambios+' calificaciones actualizadas localmente');
   return true;
