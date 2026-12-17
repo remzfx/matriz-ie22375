@@ -13,7 +13,7 @@
   for(const [bim,rows]of Object.entries(rosters||{}))for(const row of rows||[]){
    if(row.nivel!==profile.nivel)continue;
    for(const area of Object.keys(catalog[profile.nivel])){
-    if(area==='Competencias Transversales')continue;
+    if(area==='Competencias Transversales'&&(profile.nivel!=='primaria'||!explicit))continue;
     const aula=String(row.grado)+'|'+section(row.seccion);let allowed=false;
     if(explicit)allowed=Array.isArray(profile.asignaciones[area])&&profile.asignaciones[area].some(a=>{const p=String(a).split('|');return p.length===2&&String(Number(p[0].replace('°','')))+'|'+section(p[1])===aula;});
     else if(profile.nivel==='primaria')allowed=(profile.grados||[]).map(Number).includes(Number(row.grado))&&section(row.seccion)==='ÚNICA'&&area!=='Educación Física';

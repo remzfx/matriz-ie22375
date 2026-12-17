@@ -1,6 +1,35 @@
 'use strict';
 // Exact full-screen read-overlay deltas (PR118) for historical comparisons only. Runtime tests use raw sources.
 const assert=require('node:assert/strict'),edits={
+ // Exact Primary transversal catalog and authorization changes for historical snapshots.
+
+  "apps-script/Codigo.js": [
+    [
+      "    ['Personal Social','Comunicación','Arte y Cultura','Matemática','Ciencia y Tecnología','Educación Religiosa'].forEach(function(area) {\n",
+      "    ['Personal Social','Comunicación','Arte y Cultura','Matemática','Ciencia y Tecnología','Educación Religiosa','Competencias Transversales'].forEach(function(area) {\n"
+    ],
+    [
+      "  if(nivel==='secundaria'&&area==='Competencias Transversales')continue;\n",
+      "  if(area==='Competencias Transversales')continue;\n"
+    ],
+    [
+      "      ],\n      \"Competencias Transversales\": [\n        \"Se desenvuelven en entornos virtuales generados por las TIC\",\n        \"Gestiona su aprendizaje de manera autónoma\"\n",
+      ""
+    ]
+  ],
+  "registro-academic-model.js": [
+    [
+      "      ],\n      \"Competencias Transversales\": [\n        \"Se desenvuelven en entornos virtuales generados por las TIC\",\n        \"Gestiona su aprendizaje de manera autónoma\"\n",
+      ""
+    ]
+  ],
+  "registro-notas2-prefetch.js": [
+    [
+      "    if(area==='Competencias Transversales'&&(profile.nivel!=='primaria'||!explicit))continue;\n",
+      "    if(area==='Competencias Transversales')continue;\n"
+    ]
+  ]
+,
  "registro-notas2-ui.js": [
   // Manual Promedios restore only.
   [" async function download(){const client=get(),pane=currentPanel();if(pane==='resumen'||!client||download.pending)return false;download.pending=true;prefetch?.hold('recovery');try{if(canEdit())collect();\n  const memoria=pane==='promedios'&&typeof primeraCorreccionMasiva==='function'&&primeraCorreccionMasiva.memoria;\n  const ses=memoria&&getLoginSession();\n  const restauradas=ses?.token&&memoria.scope===JSON.stringify([ses.token,ses.user||'',cloudClaveReg()])?memoria.celdas:null;\n  const ok=await client.load({manual:true,panel:pane});if(ok){restauradas?.clear();render();toast('Se restauró la última versión confirmada.');}return ok;}finally{download.pending=false;prefetch?.release('recovery');if(prefetch&&backgroundEligible())startPrefetch();}}"," async function download(){const client=get(),pane=currentPanel();if(pane==='resumen'||!client||download.pending)return false;download.pending=true;prefetch?.hold('recovery');try{if(canEdit())collect();const ok=await client.load({manual:true,panel:pane});if(ok){render();toast('Se restauró la última versión confirmada.');}return ok;}finally{download.pending=false;prefetch?.release('recovery');if(prefetch&&backgroundEligible())startPrefetch();}}"],
