@@ -71,3 +71,9 @@ test('N2 same-map reconstruction cannot revive spent corrections or cross contex
   assert.equal(c.primeraCorreccionMasiva(f.cp,f.id),false);
  }
 });
+test('Historical projection rejects edits inside either approved bulk function',()=>{
+ const project=require('./registro-load-overlay-boundary.cjs'),expected=project('registro.html',src);
+ for(const marker of ['o.mapa===store.finales','if(aplicarFinalManual(cp,id,val,true))']){
+  assert.ok(src.includes(marker));assert.notEqual(project('registro.html',src.replace(marker,marker+'/*mutation*/')),expected);
+ }
+});

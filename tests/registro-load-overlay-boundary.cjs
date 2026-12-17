@@ -30,5 +30,22 @@ const assert=require('node:assert/strict'),edits={
   ]
  ]
 };
-module.exports=(file,source)=>{let s=require('./registro-access-renewal-boundary.cjs')(file,require('./promedios-comparativo-align-boundary.cjs')(file,source.replace(/\r\n/g,'\n')));for(const [current,previous]of edits[file]||[])if(s.includes(current)){assert.equal(s.split(current).length,2,'Unique read overlay delta');s=s.replace(current,previous);}return s;};
+// Only these exact two functions may be projected back to the pre-fix snapshots.
+function beforeBulkCorrection(source){
+ const hashes={
+  primeraCorreccionMasiva:'43837abc52e8d6f2547f7d0ab8d622d629e6768ae4eed777a8599cb7020bb140',
+  calificarAreaMasiva:'23057b3258d88f0746279e5d047e7bc6151a4a2d9f97b346cbd8b65f71c11ead'
+ };
+ const fn=(s,name)=>{const a=s.indexOf('function '+name+'(');return a<0?'':s.slice(a,s.indexOf('\n}',a)+2);};
+ for(const [name,hash] of Object.entries(hashes)){
+  const current=fn(source,name);
+  if(require('node:crypto').createHash('sha256').update(current).digest('hex')!==hash)continue;
+  if(!beforeBulkCorrection.base)beforeBulkCorrection.base=require('node:child_process').execFileSync('git',['show','5d71442df50aa7d8e19b7ff094913849530f6a23:registro.html'],{encoding:'utf8',maxBuffer:4000000}).replace(/\r\n/g,'\n');
+  source=source.replace(current,()=>fn(beforeBulkCorrection.base,name));
+ }
+ return source;
+}
+module.exports=(file,source)=>{
+ if(file==='registro.html')source=beforeBulkCorrection(source.replace(/\r\n/g,'\n'));
+ let s=require('./registro-access-renewal-boundary.cjs')(file,require('./promedios-comparativo-align-boundary.cjs')(file,source.replace(/\r\n/g,'\n')));for(const [current,previous]of edits[file]||[])if(s.includes(current)){assert.equal(s.split(current).length,2,'Unique read overlay delta');s=s.replace(current,previous);}return s;};
 module.exports.edits=edits;
