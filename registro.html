@@ -674,6 +674,33 @@
   @keyframes registroReadSpin {to{transform:rotate(360deg)}}
   @media(prefers-reduced-motion:reduce){.registro-read-spinner{animation:none;}}
   @media print{.registro-read-wait{display:none!important;}}
+  /* Registro: paginación e insignia */
+  @media print {
+    /* min-h-screen puede prolongar el cuerpo en una página de orientación predeterminada. */
+    body { min-height:0!important; background:white; }
+    #printArea .print-hdr {
+      display:grid; grid-template-columns:22mm minmax(0,1fr); align-items:center;
+      gap:0 4mm; text-align:left; break-inside:avoid; break-after:avoid;
+    }
+    #printArea .print-hdr img {
+      grid-row:1 / 3; width:22mm; height:auto; print-color-adjust:exact; -webkit-print-color-adjust:exact;
+    }
+    #printArea .print-hdr h1 { align-self:end; }
+    #printArea .print-hdr h2 { align-self:start; }
+    #printArea .bimestral-report .print-hdr { text-align:left; margin-bottom:3mm; padding-bottom:2mm; }
+    #printArea .bimestral-report .print-hdr h1 { margin-bottom:1mm; }
+    #printArea .bimestral-meta { gap:1mm 4mm; padding:2mm; margin-bottom:3mm; }
+    #printArea .summary-stats { margin:3mm 0; padding:2mm; }
+    #printArea .summary-stats > table th, #printArea .summary-stats > table td { padding:1mm; }
+    #printArea .summary-counts { margin-bottom:2mm; }
+    #printArea .calificar-print .legend { margin:2mm 0; }
+    #printArea .calificar-print .legend p { margin:0.5mm 0; }
+    #printArea .legend p:last-child, #printArea .competence-stats tr:last-child { break-after:avoid; }
+    #printArea .bimestral-signatures, #printArea .print-sign {
+      margin-top:0; padding-top:8mm; break-inside:avoid; break-before:avoid;
+    }
+    #printArea .bimestral-signature { padding-top:1.5mm; }
+  }
 </style>
   <script src="login-bridge.js"></script>
 <script>
@@ -3307,7 +3334,7 @@ function prepararImpresion(opciones) {
  const html=IECalificarPrint.build({context:c,students:alumnos,competences:competencias(),sessions:store.sessions,from:opciones.desde,to:opciones.hasta,mode:modoCalif,year,teacher:document.getElementById('inpDocente').value.trim()||'No registrado',studentKey,readGrade:key=>leerNota(store.grades,key),toLetter:numToLetter,calculated:notaDesdeSesiones,direct:notaDirectaAlumno,worked:typeof IERegistroNotas2UI!=='undefined'?(comp)=>IERegistroNotas2UI.worked(comp,'calificar'):competenciaTrabajada,exact:numeroExactoComp});
  if(!html){alert(opciones.desde||opciones.hasta?'No hay sesiones guardadas en el periodo elegido.':'No hay competencias disponibles para imprimir.');return;}
  document.getElementById('printArea').innerHTML=html;
- window.print();
+ return imprimirRegistroListo();
 }
 
 function esVistaAdmin() {
@@ -4241,6 +4268,27 @@ function renderAvance() {
  if(typeof estadisticasCompetenciasHTML==='function')box.innerHTML+=estadisticasCompetenciasHTML(comps,estudiantes());
  if(typeof IERegistroTransversales!=='undefined')IERegistroTransversales.summary(box);
 }
+async function imprimirRegistroListo(){
+ const area=document.getElementById('printArea');
+ const informe=area.firstElementChild;
+ try {
+   const cabeceras=Array.from(informe.querySelectorAll('.print-hdr'));
+   if(!cabeceras.length)throw Error('Falta el encabezado');
+   await Promise.all(cabeceras.map(async cabecera=>{
+     const insignia=new Image();
+     insignia.alt='Insignia institucional';
+     insignia.src='icon-192.png';
+     cabecera.prepend(insignia);
+     await insignia.decode();
+     if(!insignia.complete||!insignia.naturalWidth)throw Error('Insignia incompleta');
+   }));
+ } catch {
+   if(area.firstElementChild===informe)alert('No se pudo cargar la insignia institucional. Vuelve a intentar la impresión.');
+   return;
+ }
+ // Un segundo informe puede haber sustituido al primero durante la carga.
+ if(area.firstElementChild===informe)window.print();
+}
 function imprimirPestanaActiva(){
  const active=['panelCalificar','panelFinales','panelAvance','panelAsistencia'].find(id=>document.getElementById(id)?.classList.contains('on'));
  if(active==='panelCalificar') {abrirSelectorImpresionCalificar();return;}
@@ -4286,7 +4334,7 @@ function imprimirAsistenciaRegistro(){
  html+='</tbody></table>';
  }
  html+='<p style="margin-top:12px;font-size:9pt">P = Presente · F = Falta · T = Tardanza · J = Justificado · — = Sin registro</p><footer class="bimestral-signatures"><div class="bimestral-signature"><span>Docente responsable</span><small>'+escapeRegistro(docente)+'</small></div><div class="bimestral-signature"><span>V.º B.º Dirección / Coordinación</span></div></footer></article>';
- document.getElementById('printArea').innerHTML=html;window.print();
+ document.getElementById('printArea').innerHTML=html;return imprimirRegistroListo();
 }
 function imprimirResumen(opciones){
  if(typeof registroConsultaHistorica==='function'&&registroConsultaHistorica()&&!registroHistoricoProyectando)return conRegistroHistorico(()=>imprimirResumen(opciones));
@@ -4316,7 +4364,7 @@ function imprimirResumen(opciones){
  }else html+=estadisticaResumenHTML()+estadisticasCompetenciasHTML(comps,alumnos);
  html+='<footer class="bimestral-signatures"><div class="bimestral-signature"><span>Docente responsable</span><small>'+escapeRegistro(doc)+'</small></div><div class="bimestral-signature"><span>V.º B.º Dirección / Coordinación</span></div></footer></article>';
  const pa=document.getElementById('printArea');pa.innerHTML=html;
- window.print();
+ return imprimirRegistroListo();
 }
 
 const MOBILE_APP_STORES = {

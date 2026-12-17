@@ -11,6 +11,7 @@ function ui(level='secundaria'){
  const f=academicUi(),c=f.c;c.IECalificarPrint=printBuilder;c.nivel=level;c.areaActual='Matemática';c.identidadAlumno=String;c.cloudClaveReg=()=>[level,'I',2,'A','Matemática'].join('||');
  vm.runInContext(read('registro-academic-model.js'),c);vm.runInContext(read('conclusion-suggestions.js'),c);const comps=c.IERegistroAcademico.catalog[level]['Matemática'];c.competencias=()=>comps;
  c.prefijoReg=()=>c.cloudClaveReg()+'||';c.tsDe=x=>x&&x.ts||0;c.guardarTodo=()=>true;c.dirty=false;c.studentKey=a=>typeof a==='object'?'id:'+a.idSiagie:String(a);c.store.concComp={};c.store.competenciasEstado={};
+ c.imprimirRegistroListo=()=>c.print();
  c.loadStore=()=>{};c.fillComps=c.renderStudents=c.renderFinales=()=>{};
  for(const n of ['confirmarEdicionNumerica','datosEstadisticasCompetencias','estadisticasCompetenciasHTML','finalKey','sliceRegistroArea','metaRegistro','baselineAcademica','dirtyAcademico','setConclusionAcademica','setCompetenciaTrabajada','numeroExactoComp','promReferencialAlumno','validarConclusionesOficial','informeSiagie','escapeRegistro','estadisticaResumenHTML','renderAvance','renderFinales','seleccionarFinalReversible','aplicarFinalManual','quitarFinalManual','upsertSesionCap','prepararVersionAcademica','mergeRegistroPayload'])vm.runInContext(extract(n),c);
  require('./reconcile-fixture.cjs').core(c);

@@ -1,0 +1,51 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const src=fs.readFileSync(path.join(__dirname,'..','registro.html'),'utf8');
+const helper=src.slice(src.indexOf('async function imprimirRegistroListo('),src.indexOf('function imprimirPestanaActiva('));
+
+function setup(){
+ const pending=[],images=[],events=[];
+ const headers=[0,1].map(()=>({prepend(img){images.push(img);}}));
+ const area={firstElementChild:{querySelectorAll(selector){assert.equal(selector,'.print-hdr');return headers;}}};
+ class Image {
+   decode(){return new Promise((resolve,reject)=>pending.push({resolve:()=>{
+     this.complete=true;this.naturalWidth=192;resolve();
+   },reject}));}
+ }
+ const run=vm.runInNewContext(helper+'\nimprimirRegistroListo',{
+   document:{getElementById:id=>id==='printArea'?area:null},Image,
+   window:{print:()=>events.push('print')},alert:()=>events.push('alert')
+ });
+ return {run,pending,events,images,area};
+}
+
+test('Calificar waits for every official badge before opening print once',async()=>{
+ const f=setup(),done=f.run();
+ assert.deepEqual(f.images.map(img=>img.src),['icon-192.png','icon-192.png']);
+ f.pending[1].resolve();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(f.events,[]);
+ f.pending[0].resolve();await done;
+ assert.deepEqual(f.events,['print']);
+});
+
+test('A broken badge stops printing and a superseded report cannot print the next one',async()=>{
+ for(const stale of [false,true]){
+   const f=setup(),done=f.run();
+   if(stale)f.area.firstElementChild={};
+   f.pending[0].resolve();
+   if(stale)f.pending[1].resolve();else f.pending[1].reject(Error('image'));
+   await done;
+   assert.deepEqual(f.events,stale?[]:['alert']);
+ }
+});
+
+test('Three print paths use the same barrier and screen height is released only on paper',()=>{
+ assert.equal(src.match(/return imprimirRegistroListo\(\);/g).length,3);
+ assert.equal(src.match(/window\.print\(\);/g).length,1);
+ const css=src.slice(src.indexOf('/* Registro: paginación'),src.indexOf('</style>'));
+ assert.match(css,/@media print\s*\{[^{}]*body\s*\{\s*min-height:0!important/);
+ assert.match(css,/\.print-hdr img\s*\{[^}]*width:22mm; height:auto;/);
+ assert.match(src,/<body class="min-h-screen /);
+});
