@@ -38,6 +38,10 @@ function registroAcademico_() {
       "Educación Religiosa": [
         "Construye su identidad como persona humana, amada por Dios, digna, libre y trascendente, comprendiendo la doctrina de su propia religión, abierto al diálogo con las que le son cercanas",
         "Asume la experiencia el encuentro personal y comunitario con Dios en su proyecto de vida en coherencia con su creencia religiosa"
+      ],
+      "Competencias Transversales": [
+        "Se desenvuelven en entornos virtuales generados por las TIC",
+        "Gestiona su aprendizaje de manera autónoma"
       ]
     },
     "secundaria": {

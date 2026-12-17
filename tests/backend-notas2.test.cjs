@@ -201,3 +201,61 @@ test('size limit rejects without deleting history or existing academic data',()=
  const s=fixture();s.seed({meta:{academicHistory:[{original:'F'.repeat(49000)}]}});
  const r=s.unchanged(()=>s.save('promedios',s.averages(),10));assert.equal(r.code,'SIZE');assert.equal(s.payload().meta.notas2,undefined);
 });
+const transArea='Competencias Transversales';
+function primaryTransverse(){
+ const s=fixture(),doc=s.docentes[0];
+ Object.assign(doc,{pass:'synthetic-only',asignaciones:{[transArea]:['1|ÚNICA'],'Comunicación':['3|ÚNICA']}});
+ s.docentes.push({...doc,user:'other-primary',asignaciones:{'Comunicación':['1|ÚNICA']}});
+ s.tables.get('DocentesAcceso').rows[1][2]=JSON.stringify(s.docentes);
+ const login=(usuario=doc.user)=>copy(s.c.responderLogin_({tipo:'docente',usuario,password:'synthetic-only'}));
+ return {...s,login};
+}
+test('N2 Primaria: exact transversal visibility, catalog, prefetch and open session scope without tutor',()=>{
+ const s=primaryTransverse(),profile=s.login(),area=transArea;
+ assert.equal(profile.ok,true);assert.deepEqual(profile.tutorAulas,[]);
+ const src=read('registro.html'),{extract}=require('./registro-visual-demo.cjs');
+ const g=vm.createContext({window:{},nivel:'primaria',areaActual:area,getLoginSession:()=>profile,document:{getElementById:id=>({value:id==='selGrado'?'1':'Única'})}});
+ vm.runInContext(read('registro-academic-model.js'),g);
+ vm.runInContext(src.match(/^const EST_PRIM = .*$/m)[0],g);
+ for(const fn of ['estructura','aulaKey','areas','competencias'])vm.runInContext(extract(src,fn),g);
+ assert.deepEqual(copy(g.areas()),[area]);
+ const comps=copy(g.competencias()),catalog=g.window.IERegistroAcademico.catalog;
+ assert.equal(comps.length,2);assert.deepEqual(copy(catalog.primaria)[area],comps);
+ assert.deepEqual(copy(s.c.registroAcademico_().catalog.primaria[area]),comps);
+ const pre=require('../registro-notas2-prefetch.js'),rows=[...s.roster,{...s.roster[0],grado:3}];
+ const contexts=pre.enumerate(profile,{I:rows},catalog).filter(c=>c.area===area);
+ assert.deepEqual(contexts.map(c=>c.grado),[1]);
+ const grant=s.post({action:'academicstate',token:profile.token,contextAuthorization:1}).contextAuthorization;
+ assert.deepEqual(grant.contexts.filter(k=>k.endsWith(area)),['primaria||I||1||ÚNICA||'+area]);
+});
+test('N2 Primaria: transversal scores survive a fresh login and reject unrelated assignments',()=>{
+ const s=primaryTransverse(),area=transArea,token=s.login().token;
+ const comps=JSON.parse(read('registro.html').match(/^const EST_PRIM = (.*);/m)[1])[area].competencias;
+ const key=s.key.replace(s.context.area,area),payload=empty('promedios');
+ const evidence=empty('calificar'),fecha='2026-03-20';
+ evidence.capsSel[key+'||'+fecha]=[];
+ for(const comp of comps){
+  const capacidad='Capacidad ficticia';
+  evidence.sessions.push({nivel:'primaria',bim:'I',grado:1,seccion:'Única',area,comp,capacidad,fecha});
+  evidence.grades[[key,comp,capacidad,fecha,s.id].join('||')]=grade();
+  evidence.capsSel[key+'||'+fecha].push({comp,cap:capacidad});
+ }
+ const assessed=s.save('calificar',evidence,0,{area,token});assert.equal(assessed.ok,true,assessed.error);
+ comps.forEach((cp,i)=>payload.finales[key+'||'+cp+'||'+s.id]=grade(14+i));
+ const saved=s.save('promedios',payload,0,{area,token});assert.equal(saved.ok,true,saved.error);
+ const next=s.login();assert.equal(next.ok,true);
+ const r=s.request('loadnotas2',{area,token:next.token});assert.equal(r.ok,true,r.error);
+ assert.deepEqual(r.payload.finales,payload.finales);
+ assert.deepEqual(r.payload.grades,evidence.grades);
+ for(const overrides of [{grado:3},{seccion:'B'},{token:s.login('other-primary').token},{bimestre:'II'}]){
+  const ctx={area,token,...overrides};
+  if(!overrides.bimestre)assert.equal(s.unchanged(()=>s.request('loadnotas2',ctx)).ok,false);
+  assert.equal(s.unchanged(()=>s.save('promedios',payload,saved.versions.promedios,ctx)).ok,false);
+ }
+});
+test('N2 Primaria: grade-only legacy access never enables transversal reads or writes',()=>{
+ const s=fixture(),area=transArea;
+ assert.equal(s.unchanged(()=>s.request('loadnotas2',{area})).ok,false);
+ assert.equal(s.unchanged(()=>s.save('promedios',empty('promedios'),0,{area})).ok,false);
+ assert.equal(s.request('loadnotas2').ok,true);
+});

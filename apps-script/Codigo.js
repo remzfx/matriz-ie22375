@@ -530,7 +530,7 @@ function asignacionesPrimaria_(docente) {
     });
   } else {
     // Compatibilidad: Admin antiguo guardaba también {}. Nunca concede EF implícita.
-    ['Personal Social','Comunicación','Arte y Cultura','Matemática','Ciencia y Tecnología','Educación Religiosa','Competencias Transversales'].forEach(function(area) {
+    ['Personal Social','Comunicación','Arte y Cultura','Matemática','Ciencia y Tecnología','Educación Religiosa'].forEach(function(area) {
       if (grados.length) out[area] = grados.map(function(g) { return g + '|ÚNICA'; });
     });
   }
@@ -2041,7 +2041,7 @@ function academicContextAuthorization_(access,state){
  const doc=access.docente,session=access.sesion,nivel=String(doc.nivel||'').toLowerCase(),catalog=registroAcademico_().catalog[nivel]||{},periods=obtenerPeriodosConfig_(true)?.bimestres||{};
  const mapping=nivel==='primaria'?asignacionesPrimaria_(doc):doc.asignaciones,explicit=mapping&&Object.keys(mapping).length,contexts=new Set();
  for(const area of Object.keys(catalog)){
-  if(area==='Competencias Transversales')continue;
+  if(nivel==='secundaria'&&area==='Competencias Transversales')continue;
   const aulas=explicit?mapping[area]:Array.isArray(doc.areas)&&doc.areas.includes(area)?doc.aulas:[];
   for(const aula of Array.isArray(aulas)?aulas:[]){
    const parts=String(aula).split('|');if(parts.length!==2)continue;
@@ -2456,6 +2456,10 @@ function registroAcademico_() {
       "Educación Religiosa": [
         "Construye su identidad como persona humana, amada por Dios, digna, libre y trascendente, comprendiendo la doctrina de su propia religión, abierto al diálogo con las que le son cercanas",
         "Asume la experiencia el encuentro personal y comunitario con Dios en su proyecto de vida en coherencia con su creencia religiosa"
+      ],
+      "Competencias Transversales": [
+        "Se desenvuelven en entornos virtuales generados por las TIC",
+        "Gestiona su aprendizaje de manera autónoma"
       ]
     },
     "secundaria": {

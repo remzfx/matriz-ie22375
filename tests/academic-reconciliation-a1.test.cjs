@@ -137,7 +137,7 @@ test('A1 readonly and closed contexts cannot restore backup or upload',async()=>
 });
 test('A1 UI and backend retain main B/C Primary and C Secondary conclusions policy',()=>{
  const f=ui('primaria');f.grade(f.comps[0],12);assert.equal(f.c.validarConclusionesOficial(f.c.ctxBase(),f.c.estudiantes(),[]).length,1);const s=backend();assert.equal(s.c.registroAcademico_().requiresConclusion('primaria','B'),true);
- const {execFileSync}=require('node:child_process');for(const file of ['apps-script/Codigo.js','registro-academic-model.js'])assert.equal((file==='apps-script/Codigo.js'?require('./registro-phase1-snapshot.cjs').backend(read(file)):read(file)).replace(/\r\n/g,'\n'),execFileSync('git',['show','2806f4d19afdfc7f5e9967c1a4e04b138088eed0:'+file],{encoding:'utf8'}).replace(/\r\n/g,'\n'));
+ const {execFileSync}=require('node:child_process');for(const file of ['apps-script/Codigo.js','registro-academic-model.js'])assert.equal((file==='apps-script/Codigo.js'?require('./registro-phase1-snapshot.cjs').backend(read(file)):require('./registro-load-overlay-boundary.cjs')(file,read(file))).replace(/\r\n/g,'\n'),execFileSync('git',['show','2806f4d19afdfc7f5e9967c1a4e04b138088eed0:'+file],{encoding:'utf8'}).replace(/\r\n/g,'\n'));
 });
 test('A1 synthetic backend CAS rejects concurrent and stale writes without touching historical rows',()=>{
  const s=backend(),ctx={nivel:'secundaria',bimestre:'I',grado:1,seccion:'A',area:'Matemática'},cp=s.c.registroAcademico_().catalog.secundaria[ctx.area][0],key=['secundaria','I',1,'A',ctx.area,cp,'id:1'].join('||'),req={action:'savereg',token:s.secondary,...ctx,modeloAcademico:1,version:0,payload:p('finales',n(15),key)};
