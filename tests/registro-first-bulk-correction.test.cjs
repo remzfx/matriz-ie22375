@@ -77,3 +77,30 @@ test('Historical projection rejects edits inside either approved bulk function',
   assert.ok(src.includes(marker));assert.notEqual(project('registro.html',src.replace(marker,marker+'/*mutation*/')),expected);
  }
 });
+for(const level of ['primaria','secundaria'])test(level+' manual Bajar Nube invalidates only restored Promedios opportunities on success',async()=>{
+ const f=setup(level),c=f.c;
+ c.registroHistoricoProyectando=false;
+ c.IERegistroNotas2UI={worked:()=>true,current:()=>({status:()=>({panels:{promedios:{version:1}}})})};
+ c.store.finales={};f.bulk('A');f.bulk('A');
+ let pane='promedios',result=false;
+ const original=clone(c.store.finales);
+ const client={load:async options=>{
+  assert.equal(options.manual,true);assert.equal(options.panel,pane);
+  if(result==='failure')throw Error('offline');
+  if(result===true&&pane==='promedios')Object.assign(c.store.finales,clone(original));
+  return result;
+ }};
+ Object.assign(c,{get:()=>client,currentPanel:()=>pane,canEdit:()=>false,prefetch:null,render:c.renderFinales});
+ vm.runInContext(read('registro-notas2-ui.js').match(/^ async function download\(\)[\s\S]*?(?=\n function |\n async function )/m)[0],c);
+ const free=()=>c.primeraCorreccionMasiva(f.cp,f.id);
+ assert.equal(await c.download(),false);assert.equal(free(),true);
+ result='failure';await assert.rejects(c.download(),/offline/);assert.equal(free(),true);
+ result=true;pane='calificar';await c.download();assert.equal(free(),true);
+ pane='promedios';const key=c.cloudClaveReg;
+ c.cloudClaveReg=()=> 'another-area';c.render=()=>{};await c.download();
+ c.cloudClaveReg=key;c.render=c.renderFinales;assert.equal(free(),true);
+ await c.download();assert.equal(free(),false);
+ assert.deepEqual(clone(c.store.finales),original);
+ f.answer(false);f.choose('AD');assert.equal(f.messages.length,3);
+ assert.deepEqual(clone(c.store.finales),original);assert.equal(f.posts(),0);
+});
