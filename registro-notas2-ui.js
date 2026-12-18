@@ -136,14 +136,33 @@
    prefetch.select(c);
    if(currentPanel()!=='asistencia'&&clients.get(key)?.status().panels.calificar.version==null){const grant=contextAuthorization(c),reserved=await prefetch.acquire(c);if(reserved){receiptGuards.set(key,{signature:reserved.signature,...(grant?{authorizedUntil:grant.until}:{})});return reserved.response;}}
   }
-  return requestFor(c,session,body,options);
+  const response=requestFor(c,session,body,options);
+  if(body.action==='loadnotas2'&&clients.get(key)?.status().panels.calificar.version==null){
+   try{startEntryQueue(c,key);}catch(_){/* Una precarga opcional no debe interrumpir la lectura principal. */}
+  }
+  return response;
+ }
+ // La primera lectura visible y la primera reserva pueden viajar juntas.
+ // El permiso de arranque solo dura la llamada síncrona a start, nunca habilita edición.
+ let openingQueue=false,loadedOwner='';
+ function startEntryQueue(c,key){
+  if(!prefetch||key!==binding()||loadedOwner===prefetchOwner()||!contextAuthorization(c)||
+     !root.IEAcademicResetClient?.readOnly||readonly()||tutor()||missingRoster(c)||
+     document.visibilityState==='hidden'||save.pending||download.pending||uploadAttendance.pending)return;
+  const sameRoom=x=>x.grado===c.grado&&x.seccion===c.seccion;
+  const list=candidates().filter(x=>x.bim===c.bim&&contextAuthorization(x));
+  if(!list.length)return;
+  list.sort((a,b)=>Number(sameRoom(b))-Number(sameRoom(a)));
+  openingQueue=true;
+  try{prefetch.resume();prefetch.start(c,list);}finally{openingQueue=false;}
  }
  function startPrefetch(){
   if(!prefetch||!backgroundEligible()||!root.IEAcademicResetClient?.readOnly)return;
+  loadedOwner=prefetchOwner();
   prefetch.resume();const list=candidates();void prepareRosters();prefetch.start(ctxBase(),list);
  }
  if(root.IERegistroNotas2Prefetch)prefetch=IERegistroNotas2Prefetch.create({
-  identity:prefetchOwner,overheadBytes:()=>rosterBytes+(scopeAuthorization?.bytes||0),canRun:backgroundEligible,contextIdentity:c=>contextRosters.get(c.bim)?.version||'',isKnown:c=>clients.get([IERegistroNotas2Prefetch.key(c),getLoginSession()?.token||'',getLoginSession()?.user||'',getLoginSession()?.role||''].join('|'))?.status().panels.calificar.version!=null,fingerprint:model.signature,
+  identity:prefetchOwner,overheadBytes:()=>rosterBytes+(scopeAuthorization?.bytes||0),canRun:()=>openingQueue||backgroundEligible(),contextIdentity:c=>contextRosters.get(c.bim)?.version||'',isKnown:c=>clients.get([IERegistroNotas2Prefetch.key(c),getLoginSession()?.token||'',getLoginSession()?.user||'',getLoginSession()?.role||''].join('|'))?.status().panels.calificar.version!=null,fingerprint:model.signature,
   allowed:c=>{candidates();return authorized()&&candidateKeys.has(IERegistroNotas2Prefetch.key(c));},
   localSignature:c=>model.signature(academicContext(c)),hasLocal:c=>Object.values(academicContext(c)).some(v=>Object.keys(v).length),
   read:(c,signal)=>requestFor(c,{...getLoginSession()},{action:'loadnotas2'},{signal},true),
@@ -257,7 +276,10 @@
   const backgroundRoster=!!(roster&&!missing&&!access&&!load&&s?.state==='ready'&&!s.busy&&canEdit(pane));
   const pending=!sinPadron&&pane!=='resumen'&&!tutor()&&!error&&!save.pending&&!uploadAttendance.pending&&(access||load&&!prepared||roster);
   const detail=sinPadron&&!fatal?'No hay padrón registrado para este bimestre':error?({roster:rosterMissing?.code==='MISSING'?'No hay padrón registrado para este bimestre':'Padrón del bimestre no verificado',session:'Sesión inválida — vuelve a iniciar sesión.',server:'Servidor no disponible — edición pausada.',offline:'Conexión perdida. Estamos intentando reconectar…',review:'Conflicto de versiones — consulta la nube antes de guardar.'})[error]:access?'Verificando acceso a '+aula+' · Bimestre '+c.bim:download.pending&&load?'Recuperando información del servidor':load?'Cargando '+(pane==='asistencia'?'asistencia':'calificaciones')+' de '+aula:roster?'Cargando padrón de '+aula+' · Bimestre '+c.bim:'Información pendiente de verificación. Consulte la nubecita.';
-  const operation=access||load?(pane==='asistencia'?'asistencia':'calificaciones'):roster?'padron':null,fullscreen=!!pending&&!backgroundRoster&&!!operation&&!!root.IEAcademicLoadFeedback?.available?.();
+  // La espera sigue bloqueando la edición de la tabla pendiente, no la navegación.
+  const inlineGrades=loadedOwner!==''&&loadedOwner===prefetchOwner()&&!roster&&!download.pending&&
+    !uploadAttendance.pending&&pane!=='asistencia'&&authorized()&&!readonly();
+  const operation=access||load?(pane==='asistencia'?'asistencia':'calificaciones'):roster?'padron':null,fullscreen=!!pending&&!backgroundRoster&&!inlineGrades&&!!operation&&!!root.IEAcademicLoadFeedback?.available?.();
   return {state:sinPadron?'SIN_PADRON':null,pending:!!pending,blocking:!!pending&&!backgroundRoster,backgroundRoster,detail,missing,pane,error,operation,fullscreen,context:aula+' · Bimestre '+c.bim};
  }
  function paintReadFeedback(){
