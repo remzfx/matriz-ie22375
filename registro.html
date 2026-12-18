@@ -675,6 +675,11 @@
   @media(prefers-reduced-motion:reduce){.registro-read-spinner{animation:none;}}
   @media print{.registro-read-wait{display:none!important;}}
   /* Registro: paginación e insignia */
+  /* Las cajas de margen vacías sustituyen las marcas automáticas de Chromium. */
+  @page {
+    @top-left { content:" "; }
+    @bottom-left { content:" "; }
+  }
   @media print {
     /* min-h-screen puede prolongar el cuerpo en una página de orientación predeterminada. */
     body { min-height:0!important; background:white; }
@@ -696,9 +701,15 @@
     #printArea .calificar-print .legend { margin:2mm 0; }
     #printArea .calificar-print .legend p { margin:0.5mm 0; }
     #printArea .legend p:last-child, #printArea .competence-stats tr:last-child { break-after:avoid; }
-    #printArea .bimestral-signatures, #printArea .print-sign {
-      margin-top:0; padding-top:8mm; break-inside:avoid; break-before:avoid;
+    #printArea .summary-stats { break-after:avoid; }
+    #printArea .cierre-firmas { break-inside:avoid; }
+    #printArea .promedios-print table td.celda-firmas {
+      padding:0; border:0; background:white; white-space:normal;
     }
+    #printArea .bimestral-signatures, #printArea .print-sign {
+      margin-top:0; align-items:start; break-inside:avoid; break-before:avoid;
+    }
+    #printArea .bimestral-signature, #printArea .print-sign div { margin-top:40mm; }
     #printArea .bimestral-signature { padding-top:1.5mm; }
   }
 </style>
@@ -4287,7 +4298,42 @@ async function imprimirRegistroListo(){
    return;
  }
  // Un segundo informe puede haber sustituido al primero durante la carga.
- if(area.firstElementChild===informe)window.print();
+ if(area.firstElementChild!==informe)return;
+ agruparFirmasImpresion(informe);
+ window.print();
+}
+
+function agruparFirmasImpresion(informe){
+ // Solo se reorganiza la copia imprimible. Se conservan el orden y los textos.
+ const pie=informe.querySelector('footer');
+ const previo=pie?.previousElementSibling;
+ if(!previo)return;
+ if(previo.matches('.competence-stats, p')){
+   const grupo=document.createElement('div');
+   grupo.className='cierre-firmas';
+   previo.before(grupo);
+   grupo.append(previo,pie);
+ }else if(previo.matches('.legend')){
+   const ultima=previo.lastElementChild;
+   if(ultima){
+     const grupo=document.createElement('div');
+     grupo.className='cierre-firmas';
+     previo.after(grupo);
+     grupo.append(ultima,pie);
+   }
+ }else if(previo.matches('.print-conclusions, .bimestral-table')){
+   // En Promedios sin estadísticas, mantener una fila de datos junto a las firmas.
+   const tabla=previo.matches('table')?previo:previo.querySelector('table');
+   const fila=tabla?.tBodies[0]?.lastElementChild;
+   if(!fila)return;
+   const cierre=tabla.createTBody();
+   cierre.className='cierre-firmas';
+   cierre.append(fila);
+   const celda=cierre.insertRow().insertCell();
+   celda.className='celda-firmas';
+   celda.colSpan=fila.cells.length;
+   celda.append(pie);
+ }
 }
 function imprimirPestanaActiva(){
  const active=['panelCalificar','panelFinales','panelAvance','panelAsistencia'].find(id=>document.getElementById(id)?.classList.contains('on'));

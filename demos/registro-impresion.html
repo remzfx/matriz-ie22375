@@ -6,7 +6,7 @@
 <style id="registro"></style>
 <style>
 * {box-sizing:border-box}
-body {margin:0;background:#eef2f6;color:#152b43;font:16px system-ui}
+body {margin:0;color:#152b43;font:16px system-ui}
 main {max-width:1120px;margin:32px auto;padding:0 18px}
 main h1 {font-size:24px;margin:0}
 nav {display:flex;align-items:center;flex-wrap:wrap;gap:16px}
@@ -16,6 +16,9 @@ button:disabled {opacity:.5}
 table {width:100%;border-collapse:collapse}
 th,td {text-align:left;border:1px solid #94a3b8;padding:5px}
 @media screen {
+ body {background:#eef2f6}
+ #printArea footer {margin:40mm 7% 0;align-items:start;display:flex;justify-content:space-between}
+ #printArea footer div {width:42%;text-align:center;border-top:1px solid;padding-top:1.5mm}
  #printArea {display:block;position:relative;background:white;margin:20px auto;padding:8mm;
    width:297mm;box-shadow:0 3px 18px #10203020;font:10pt Arial,sans-serif}
  #printArea:has(.promedios-print) {width:210mm}
@@ -40,6 +43,10 @@ th,td {text-align:left;border:1px solid #94a3b8;padding:5px}
   <header class="print-hdr"><img src="../icon-192.png" alt="Insignia institucional"><h1></h1><h2></h2></header>
   <p></p>
   <table><thead></thead><tbody></tbody></table>
+  <footer class="bimestral-signatures">
+   <div class="bimestral-signature">Docente responsable<small>DOCENTE FICTICIO</small></div>
+   <div class="bimestral-signature">V.º B.º Dirección / Coordinación</div>
+  </footer>
  </article>
 </div>
 <script>
@@ -48,6 +55,7 @@ const titles=['REGISTRO AUXILIAR DE EVALUACIÓN – CALIFICAR','RESULTADOS FINAL
 function render(){
  const i=$('#vista').selectedIndex;
  $('article').className=['calificar-print','bimestral-report promedios-print','bimestral-report','bimestral-report'][i];
+ $('footer').className=i?'bimestral-signatures':'print-sign';
  $('header h1').textContent=i?'I.E. 22375 Santa Rosa de los Molinos':'I.E. N.º 22375 SANTA ROSA DE LOS MOLINOS';
  $('header h2').textContent=titles[i];
  $('article p').textContent='MUESTRA FICTICIA · '+($('#nivel').selectedIndex?'Secundaria · 2.º A':'Primaria · 6.º B')+' · Matemática · IV bimestre';
@@ -68,7 +76,7 @@ async function init(){
  document.querySelectorAll('select').forEach(el=>el.onchange=render);
  $('button').onclick=()=>window.print();
  $('button').disabled=false;
- $('#estado').textContent='Comprueba la posición final con Ctrl + P en A4, escala 100 %, sin encabezados ni pies del navegador.';
+ $('#estado').textContent='Comprueba la posición final con Ctrl + P en A4, escala 100 %, si aún ves la URL o la hora, desactiva «Encabezados y pies de página» en Más configuraciones.';
 }
 init().catch(()=>$('#estado').textContent='Abre la carpeta del repositorio con Live Server y verifica registro.html e icon-192.png.');
 </script>
