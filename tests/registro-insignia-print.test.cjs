@@ -49,3 +49,11 @@ test('Three print paths use the same barrier and screen height is released only 
  assert.match(css,/\.print-hdr img\s*\{[^}]*width:22mm; height:auto;/);
  assert.match(src,/<body class="min-h-screen /);
 });
+
+test('Print header balances the badge and centers both lines across the sheet',()=>{
+ const css=src.slice(src.indexOf('/* Registro: paginación'),src.indexOf('</style>'));
+ assert.match(css,/\.print-hdr\s*\{[^}]*grid-template-columns:22mm minmax\(0,1fr\) 22mm;[^}]*text-align:center;/);
+ assert.match(css,/\.print-hdr img\s*\{[^}]*grid-column:1; grid-row:1 \/ 3;/);
+ for(const tag of ['h1','h2'])assert.ok(css.includes('.print-hdr '+tag+' { grid-column:2;'));
+ assert.doesNotMatch(css,/\.print-hdr\s*\{[^}]*text-align:left/);
+});
