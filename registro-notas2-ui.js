@@ -279,7 +279,7 @@
   // La espera sigue bloqueando la edición de la tabla pendiente, no la navegación.
   const inlineGrades=loadedOwner!==''&&loadedOwner===prefetchOwner()&&!roster&&!download.pending&&
     !uploadAttendance.pending&&pane!=='asistencia'&&authorized()&&!readonly();
-  const operation=access||load?(pane==='asistencia'?'asistencia':'calificaciones'):roster?'padron':null,fullscreen=!!pending&&!inlineGrades&&!backgroundRoster&&!!operation&&!!root.IEAcademicLoadFeedback?.available?.();
+  const operation=access||load?(pane==='asistencia'?'asistencia':'calificaciones'):roster?'padron':null,fullscreen=!!pending&&!backgroundRoster&&!inlineGrades&&!!operation&&!!root.IEAcademicLoadFeedback?.available?.();
   return {state:sinPadron?'SIN_PADRON':null,pending:!!pending,blocking:!!pending&&!backgroundRoster,backgroundRoster,detail,missing,pane,error,operation,fullscreen,context:aula+' · Bimestre '+c.bim};
  }
  function paintReadFeedback(){
