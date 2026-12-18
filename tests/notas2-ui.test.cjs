@@ -17,19 +17,22 @@ test('Notas2 adapter rejects Save on connection pause without persisting or post
 
 for(const missing of ['IERegistroNotas2','IERegistroConnection'])test('Notas2 missing '+missing+' fails closed without touching storage or transport',()=>{const f=fixture(missing);assert.equal(f.api,undefined);assert.equal(f.g.missingFailed,true);assert.equal(f.requests.length,0);assert.equal(f.diskWrites.length,0);assert.equal(f.disk().grades['historical-original'].nivel,'A');});
 
-for(const nivel of ['primaria','secundaria'])test(nivel+': entry warms the assigned classroom during the first download; subsequent grades wait inline',async()=>{
+for(const nivel of ['primaria','secundaria'])for(const failed of [false,true])
+test(nivel+': single entry dialog covers the queue, including partial failure='+failed,async()=>{
  const queue=require('../registro-notas2-prefetch.js');
  const seccion=nivel==='primaria'?'ÚNICA':'A',ctx={nivel,bim:'III',grado:1,seccion,area:'Matemática'};
  const profile={role:'docente',token:'synthetic',user:'demo',permisosVersion:1,nivel,grados:[1],asignaciones:{}};
  const areas=['Matemática','Comunicación','Educación Religiosa'];
  for(const area of areas)profile.asignaciones[area]=['1|'+seccion];
+ let tick,visible=false,opens=0,detail='';
  const reads=[],pending=new Map(),authKeys=areas.map(area=>queue.key({...ctx,area}));
  let hooks,state='checking';
  const f=fixture(null,g=>{
   Object.assign(g,{ctxBase:()=>({...ctx}),cloudClaveReg:()=>queue.key(ctx),prefijoReg:()=>queue.key(ctx)+'||',
    getLoginSession:()=>profile,areas:()=>areas,padronVerificadoServidor:true,
    bdEstudiantes:{padronInicializado:true,version:'roster', [nivel]:{estudiantes:[{nivel,grado:1,seccion}]}},
-   loadPeriodosAdmin:()=>({bimestres:{III:'abierto'}}),IERegistroNotas2Prefetch:queue,
+   loadPeriodosAdmin:()=>({bimestres:{III:'abierto'}}),IERegistroNotas2Prefetch:{...queue,create:o=>queue.create({...o,gap:0})},
+   setTimeout:(fn,ms)=>{if(ms===350)tick=fn;return 1;},
    IERegistroAcademico:vm.runInNewContext(fs.readFileSync('registro-academic-model.js','utf8')+'\nregistroAcademico_()'),
    IEAcademicIdentity:require('../academic-identity.js'),IERegistroConnection:{create:o=>{
     hooks=o;return {canEdit:()=>state==='connected',snapshot:()=>({state}),select(){state='checking';}};
@@ -41,30 +44,43 @@ for(const nivel of ['primaria','secundaria'])test(nivel+': entry warms the assig
    assert.equal(body.action,'loadnotas2');reads.push(body.area);
    const key=queue.key({...ctx,area:body.area});
    await new Promise(resolve=>pending.set(body.area,resolve));
+   if(failed&&body.area===areas[2]&&reads.length===3)throw Error('Synthetic interruption');
    return {ok:true,text:async()=>JSON.stringify({ok:true,notas2:1,key,exists:true,legacy:false,readonly:false,
     versions:{calificar:1,promedios:1,asistencia:0},at:{calificar:10,promedios:10,asistencia:null},payload:g.store})};
   };
   g.fetch=transport;g.IEAcademicResetClient={epoch:()=>null,readOnly:transport};
  });
  const {api,g}=f,flush=()=>new Promise(r=>setImmediate(r));
- g.IEAcademicLoadFeedback={available:()=>true,show(){},hide(){}};
+ f.elements.viewApp={inert:false};
+ g.IEAcademicLoadFeedback={available:()=>true,show(_,info){if(!visible)opens++;visible=true;detail=info;},hide(){visible=false;}};
  const enter=async()=>{const result=await hooks.verify({valid:()=>true});assert.equal(result.ok,true);state='connected';hooks.changed({state});};
  const select=area=>{ctx.area=g.areaActual=area;api.refresh();return enter();};
  const first=enter();await flush();
  assert.equal(api.readStatus().fullscreen,true);
  assert.deepEqual(reads,areas.slice(0,2));
- pending.get('Comunicación')();await flush();
- assert.equal(api.prefetchStatus().reservations,1);
  pending.get('Matemática')();await first;
+ assert.equal(visible,true);assert.equal(f.elements.viewApp.inert,true);
+ assert.match(detail,/1 de 3/);
+ pending.get('Comunicación')();await flush();
+ for(let i=0;i<15&&!pending.has(areas[2]);i++)await new Promise(r=>setTimeout(r,5));
+ assert.ok(pending.has(areas[2]));
+ tick();assert.match(detail,/2 de 3/);
+ assert.equal(visible,true);
+ pending.get(areas[2])();await flush();tick();
+ assert.equal(visible,false);assert.equal(f.elements.viewApp.inert,false);
+ assert.equal(api.prefetchStatus().reservations,failed?1:2);
  await select('Comunicación');
  assert.equal(api.prefetchStatus().cacheHits,1);
  assert.equal(api.canEdit(),true);
- const slow=select('Educación Religiosa');await flush();
- assert.equal(api.readStatus().fullscreen,false);
- assert.equal(api.readStatus().blocking,true);
- assert.equal(api.canEdit(),false);
- pending.get('Educación Religiosa')();await slow;
- assert.equal(api.canEdit(),true);
- assert.deepEqual(reads,areas);
+ const last=select(areas[2]);await flush();
+ if(failed){
+  assert.equal(api.readStatus().fullscreen,false);
+  assert.equal(api.readStatus().blocking,true);
+  assert.equal(api.canEdit(),false);
+  pending.get(areas[2])();
+ }
+ await last;
+ assert.equal(opens,1);assert.equal(visible,false);assert.equal(api.canEdit(),true);
+ assert.deepEqual(reads,failed?[...areas,areas[2]]:areas);
  assert.deepEqual(f.diskWrites,[]);
 });
