@@ -701,6 +701,17 @@
     #printArea .calificar-print .legend { margin:2mm 0; }
     #printArea .calificar-print .legend p { margin:0.5mm 0; }
     #printArea .legend p:last-child, #printArea .competence-stats tr:last-child { break-after:avoid; }
+    /* Resumen: columna informativa, también identificable en escala de grises. */
+    #printArea .bimestral-table th.referencial,
+    #printArea .bimestral-table td[data-referencial] {
+      border-left:1.5pt solid #55768b; background:#eff6fb!important;
+      print-color-adjust:exact; -webkit-print-color-adjust:exact;
+    }
+    #printArea .bimestral-table th.referencial { background:#cce3f2!important; color:#163d58!important; }
+    #printArea td[data-referencial="C"] { color:#ba202b; }
+    #printArea td[data-referencial="B"] { color:#ad4b00; }
+    #printArea td[data-referencial="A"] { color:#137240; }
+    #printArea td[data-referencial="AD"] { color:#154eb5; }
     #printArea .summary-stats { break-after:avoid; }
     #printArea .cierre-firmas { break-inside:avoid; }
     #printArea .promedios-print table td.celda-firmas {
@@ -4393,11 +4404,11 @@ function imprimirResumen(opciones){
  const nivelTexto=c.nivel==='primaria'?'Primaria':'Secundaria';
  let html='<article class="bimestral-report'+(esPromedios?' promedios-print':'')+'"><header class="print-hdr"><h1>I.E. 22375 Santa Rosa de los Molinos</h1><h2>'+ (esPromedios?'RESULTADOS FINALES POR COMPETENCIA':'REGISTRO AUXILIAR BIMESTRAL')+'</h2></header>';
  html+='<div class="bimestral-meta">'+[['Área',c.area],['Nivel',nivelTexto],['Grado',c.grado+'°'],['Sección',c.seccion],['Bimestre',c.bim],['Año',anio],['Docente',doc],['Fecha',fecha]].map(([label,value])=>'<span><b>'+label+':</b> '+escapeRegistro(value)+'</span>').join('')+'</div>';
- html+='<table class="bimestral-table"><colgroup><col class="bimestral-number-column"><col class="bimestral-name-column">'+comps.map(()=>'<col>').join('')+(esPromedios?'':'<col>')+'</colgroup><thead><tr><th class="bimestral-number">N.º</th><th class="bimestral-name">Estudiante</th>'+comps.map(cp=>'<th>'+escapeRegistro(cp)+'</th>').join('')+(esPromedios?'':'<th>Promedio referencial</th>')+'</tr></thead><tbody>';
+ html+='<table class="bimestral-table"><colgroup><col class="bimestral-number-column"><col class="bimestral-name-column">'+comps.map(()=>'<col>').join('')+(esPromedios?'':'<col>')+'</colgroup><thead><tr><th class="bimestral-number">N.º</th><th class="bimestral-name">Estudiante</th>'+comps.map(cp=>'<th>'+escapeRegistro(cp)+'</th>').join('')+(esPromedios?'':'<th class="referencial">Promedio referencial</th>')+'</tr></thead><tbody>';
  alumnos.forEach((al,i)=>{const id=studentKey(al);html+='<tr><td class="bimestral-number">'+(i+1)+'</td><td class="bimestral-name">'+escapeRegistro(al.nombre)+'</td>'+comps.map(cp=>'<td class="bimestral-grade">'+(competenciaTrabajada(cp)?'<span class="bimestral-result">'+escapeRegistro(notaCompAlumno(cp,id).letra||'—')+'</span>':'<small>No trabajada este bimestre</small>')+'</td>').join('');
    if(!esPromedios){
      const r=promReferencialAlumno(id);
-     html+='<td class="bimestral-grade"><span class="bimestral-result">'+(modoCalif==='num'&&r.exacto&&r.prom!==''?r.prom+' → ':'')+(r.letra||'—')+'</span></td>';
+     html+='<td class="bimestral-grade" data-referencial="'+escapeRegistro(r.letra||'')+'"><span class="bimestral-result">'+(modoCalif==='num'&&r.exacto&&r.prom!==''?r.prom+' → ':'')+(r.letra||'—')+'</span></td>';
    }
    html+='</tr>';
  });
