@@ -7,7 +7,7 @@ const helper=src.slice(src.indexOf('async function imprimirRegistroListo('),src.
 function setup(){
  const pending=[],images=[],events=[];
  const headers=[0,1].map(()=>({prepend(img){images.push(img);}}));
- const area={firstElementChild:{querySelectorAll(selector){assert.equal(selector,'.print-hdr');return headers;}}};
+ const area={firstElementChild:{querySelector(){return null;},querySelectorAll(selector){assert.equal(selector,'.print-hdr');return headers;}}};
  class Image {
    decode(){return new Promise((resolve,reject)=>pending.push({resolve:()=>{
      this.complete=true;this.naturalWidth=192;resolve();
@@ -48,4 +48,43 @@ test('Three print paths use the same barrier and screen height is released only 
  assert.match(css,/@media print\s*\{[^{}]*body\s*\{\s*min-height:0!important/);
  assert.match(css,/\.print-hdr img\s*\{[^}]*width:22mm; height:auto;/);
  assert.match(src,/<body class="min-h-screen /);
+});
+
+test('Print header balances the badge and centers both lines across the sheet',()=>{
+ const css=src.slice(src.indexOf('/* Registro: paginación'),src.indexOf('</style>'));
+ assert.match(css,/\.print-hdr\s*\{[^}]*grid-template-columns:22mm minmax\(0,1fr\) 22mm;[^}]*text-align:center;/);
+ assert.match(css,/\.print-hdr img\s*\{[^}]*grid-column:1; grid-row:1 \/ 3;/);
+ for(const tag of ['h1','h2'])assert.ok(css.includes('.print-hdr '+tag+' { grid-column:2;'));
+ assert.doesNotMatch(css,/\.print-hdr\s*\{[^}]*text-align:left/);
+});
+
+test('Print margins suppress browser labels and leave room above both signature lines',()=>{
+ const css=src.slice(src.indexOf('/* Registro: paginación'),src.indexOf('</style>'));
+ for(const side of ['top','bottom'])assert.ok(css.includes('@'+side+'-left { content:" "; }'));
+ assert.match(css,/\.bimestral-signature, #printArea \.print-sign div \{ margin-top:40mm;/);
+ assert.match(css,/\.cierre-firmas \{ break-inside:avoid;/);
+});
+
+test('The last statistics block stays with both signatures in the print copy',()=>{
+ let children;
+ const group={append(...nodes){children=nodes;}};
+ const stats={matches:s=>s.includes('.competence-stats'),before:node=>assert.equal(node,group)};
+ const footer={previousElementSibling:stats};
+ const organize=vm.runInNewContext(helper+'\nagruparFirmasImpresion',{document:{createElement:()=>group}});
+ organize({querySelector:()=>footer});
+ assert.equal(group.className,'cierre-firmas');
+ assert.deepEqual(children,[stats,footer]);
+});
+
+test('Promedios without statistics keeps its last data row before the signatures',()=>{
+ const row={cells:Array(4)},cell={},children=[];
+ const end={append:r=>children.push(r),insertRow:()=>({insertCell:()=>cell})};
+ const table={tBodies:[{lastElementChild:row}],createTBody:()=>end};
+ const footer={previousElementSibling:{matches:s=>s.includes('.print-conclusions'),querySelector:()=>table}};
+ cell.append=node=>children.push(node);
+ const organize=vm.runInNewContext(helper+'\nagruparFirmasImpresion');
+ organize({querySelector:()=>footer});
+ assert.equal(end.className,'cierre-firmas');
+ assert.equal(cell.colSpan,4);
+ assert.deepEqual(children,[row,footer]);
 });
