@@ -1,7 +1,12 @@
 # Google Apps Script / clasp credentials
 .clasprc.json
 .clasp.json
+BACKEND_TEST_*.gs
+apps-script/*Test*.js
+apps-script/*Test*.gs
 
-# Local environment files
+# Local environment & temporary test browser profiles
 .env
 .env.*
+.vscode/
+.test-user-data-dir/
