@@ -91,15 +91,49 @@ test('An HTTP 404 is a transport failure before login JSON parsing, not a denied
 });
 
 test('Every academic production Web App endpoint uses the verified deployment ID',()=>{
+  const anexo3Url='https://script.google.com/macros/s/AKfycbw1rfNewM3ROPxAFM7afjZmTpSuS7jQjgS9bekjFoBg3MUwfnywYp58UmlIinKlMnYAXw/exec';
+  const anexo3ExternalLine=`const ANEXO3_APP_URL = '${anexo3Url}';\n`;
   const urls=[];
   for(const file of fs.readdirSync(path.join(__dirname,'..')).filter(f=>/\.(?:html|js)$/.test(f))){
-    // The independently tested electoral app is an external link, not the academic API.
-    // Only its exact reviewed section is excluded; unexpected URLs still fail this guard.
-    const source=file==='admin.html'?require('./admin-elections-boundary.cjs')(read(file).replace(/\r\n/g,'\n')):read(file);
+    // The independently tested electoral app and Anexo 3 module are external links, not the academic API.
+    // Only their exact reviewed declarations are excluded; unexpected URLs still fail this guard.
+    let source=read(file);
+    if(file==='admin.html')source=require('./admin-elections-boundary.cjs')(source.replace(/\r\n/g,'\n'));
+    if(file==='index.html'){
+      const normalized=source.replace(/\r\n/g,'\n');
+      assert.equal((normalized.match(/const ANEXO3_APP_URL\s*=/g)||[]).length,1);
+      assert.ok(normalized.includes(anexo3ExternalLine));
+      source=normalized.replace(anexo3ExternalLine,'');
+    }
     urls.push(...Array.from(source.matchAll(/https:\/\/script\.google\.com\/macros\/s\/[^\s"'<>]+/g),m=>m[0]));
   }
   assert.equal(urls.length,10);
   assert.deepEqual([...new Set(urls)],['https://script.google.com/macros/s/AKfycbxI0pfjZfeecboqvwx4YOjcvyGTGVa1smmyyE9kNQCmNgNL3tDXwFlPUL0i1DJ2DwBNIg/exec']);
+});
+
+test('Hub exposes independent Anexo 3 external link only to admin and teachers in a new tab',()=>{
+  const anexo3Url='https://script.google.com/macros/s/AKfycbw1rfNewM3ROPxAFM7afjZmTpSuS7jQjgS9bekjFoBg3MUwfnywYp58UmlIinKlMnYAXw/exec';
+  const els={};
+  const el=id=>(els[id] ||= {value:'',readOnly:false,textContent:'',innerHTML:'',classList:{add(){},remove(){}}});
+  let sessionRaw=null;
+  const ctx=vm.createContext({
+    document:{getElementById:el,readyState:'complete',addEventListener(){}},
+    sessionStorage:{getItem:k=>k==='ie22375_session_v1'?sessionRaw:null,setItem(){},removeItem(){}},
+    localStorage:{getItem:()=>null,setItem(){},removeItem(){}},
+    fetch:()=>Promise.resolve({text:()=>Promise.resolve('')}),
+    AbortController:class{abort(){}},setTimeout:()=>1,clearTimeout(){},performance:{now:()=>0}
+  });
+  new vm.Script([...read('index.html').matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1]).runInContext(ctx);
+  assert.equal(Array.from(ctx.modsDe({role:'admin',user:'admin'})).includes('anexo3'),true);
+  assert.equal(Array.from(ctx.modsDe({role:'docente',nivel:'primaria'})).includes('anexo3'),true);
+  assert.equal(Array.from(ctx.modsDe({role:'docente',nivel:'secundaria'})).includes('anexo3'),true);
+  assert.equal(Array.from(ctx.modsDe({role:'auxiliar',user:'auxiliar'})).includes('anexo3'),false);
+  assert.equal(Array.from(ctx.modsDe({role:'pip',user:'pip'})).includes('anexo3'),false);
+  sessionRaw=JSON.stringify({user:'synthetic-doc',label:'Synthetic Teacher',role:'docente',nivel:'secundaria',token:'synthetic-token',tokenExp:Date.now()+60000,ts:Date.now()});
+  ctx.mostrarHub();
+  assert.ok(el('modulos').innerHTML.includes(`<a class="mod-card" href="${anexo3Url}" target="_blank" rel="noopener noreferrer">`));
+  assert.ok(el('modulos').innerHTML.includes('Ficha de Trayectoria (Anexo 3)'));
+  assert.equal(el('modulos').innerHTML.includes('synthetic-token'),false);
 });
 
 test('Explicit auxiliary revocation preserves pending attendance and removes both session copies',async()=>{
