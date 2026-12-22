@@ -404,13 +404,63 @@ function cerrarSesion() {
   document.getElementById('inpPass').value = '';
   iniciarPuenteLogin();
 }
+const AREAS_SOLO_SECUNDARIA = ['Desarrollo Personal, Ciudadanía y Cívica','Ciencias Sociales','Inglés','Educación para el Trabajo (EPT)'];
+function nivelesDocenteDe(s) {
+  if (!s || typeof s !== 'object') return [];
+  let pri = false, sec = false;
+  const crudos = [];
+  if (Array.isArray(s.niveles)) crudos.push.apply(crudos, s.niveles);
+  else if (s.niveles) crudos.push(s.niveles);
+  if (Array.isArray(s.nivel)) crudos.push.apply(crudos, s.nivel);
+  else if (s.nivel) crudos.push(s.nivel);
+  crudos.forEach(function (v) {
+    String(v || '').trim().toLowerCase().split(/[\s,;/|]+/).forEach(function (tok) {
+      if (tok === 'primaria' || tok === 'pri') pri = true;
+      if (tok === 'secundaria' || tok === 'sec') sec = true;
+    });
+  });
+  const aulas = Array.isArray(s.aulas) ? s.aulas.slice() : [];
+  if (s.asignaciones && typeof s.asignaciones === 'object' && !Array.isArray(s.asignaciones)) {
+    Object.keys(s.asignaciones).forEach(function (a) {
+      if (Array.isArray(s.asignaciones[a])) aulas.push.apply(aulas, s.asignaciones[a]);
+    });
+  }
+  const areas = Array.isArray(s.areas) ? s.areas.slice() : [];
+  if (s.asignaciones && typeof s.asignaciones === 'object' && !Array.isArray(s.asignaciones)) {
+    areas.push.apply(areas, Object.keys(s.asignaciones));
+  }
+  const tieneEvidenciaSec = (Array.isArray(s.tutorAulas) && s.tutorAulas.length > 0) ||
+    areas.some(function (a) { return AREAS_SOLO_SECUNDARIA.indexOf(String(a || '').trim()) >= 0; }) ||
+    aulas.some(function (a) {
+      const secParte = String(a || '').split('|')[1];
+      const norm = String(secParte || '').trim().toUpperCase();
+      return norm && norm !== 'ÚNICA' && norm !== 'UNICA';
+    });
+  const tieneGradosPri = Array.isArray(s.grados) && s.grados.length > 0;
+  if (tieneEvidenciaSec) {
+    sec = true;
+    if (!tieneGradosPri) pri = false;
+  }
+  if (!pri && !sec && Array.isArray(s.mods)) {
+    if (s.mods.indexOf('matriz_sec') >= 0) sec = true;
+    if (s.mods.indexOf('matriz_pri') >= 0) pri = true;
+  }
+  const out = [];
+  if (pri) out.push('primaria');
+  if (sec) out.push('secundaria');
+  return out;
+}
 function modsDe(s) {
   if (s.role === 'admin' || s.user === 'admin') return ['admin_bd','registro','auxiliar','wa_grupos','matriz_pri','matriz_sec','aip','anexo3_pri','anexo3_sec'];
   if (s.role === 'auxiliar' || s.user === 'auxiliar') return ['auxiliar','wa_grupos'];
   if (s.role === 'pip' || s.user === 'pip') return ['aip'];
-  if (s.nivel === 'primaria') return ['registro','matriz_pri','anexo3_pri'];
-  if (s.nivel === 'secundaria') return ['registro','matriz_sec','anexo3_sec'];
-  return ['registro'];
+  const niveles = nivelesDocenteDe(s);
+  const out = ['registro'];
+  if (niveles.indexOf('primaria') >= 0) out.push('matriz_pri');
+  if (niveles.indexOf('secundaria') >= 0) out.push('matriz_sec');
+  if (niveles.indexOf('primaria') >= 0) out.push('anexo3_pri');
+  if (niveles.indexOf('secundaria') >= 0) out.push('anexo3_sec');
+  return out;
 }
 function irModulo(href) {
   window.location.href = href;
@@ -421,10 +471,11 @@ function mostrarHub() {
   document.getElementById('viewLogin').classList.add('hidden');
   document.getElementById('viewHub').classList.remove('hidden');
   document.getElementById('hubTitulo').textContent = s.label;
-  let sub = s.role === 'admin' ? 'Acceso total' : (s.nivel || '');
+  const nivelesDoc = s.role === 'docente' ? nivelesDocenteDe(s) : [];
+  let sub = s.role === 'admin' ? 'Acceso total' : (nivelesDoc.length ? nivelesDoc.join(' / ') : String(s.nivel || '').trim());
   if (s.role === 'docente') {
     // Encabezado limpio: mostramos nivel + área(s), sin enumerar aulas/secciones.
-    if (s.grados && s.grados.length && s.nivel === 'primaria') sub += ' · Grado ' + s.grados.map(g => g + '°').join(', ');
+    if (s.grados && s.grados.length && nivelesDoc.indexOf('primaria') >= 0) sub += ' · Grado ' + s.grados.map(g => g + '°').join(', ');
     if (s.areas && s.areas.length) sub += ' · ' + s.areas.join(', ');
   }
   document.getElementById('hubSub').textContent = sub;

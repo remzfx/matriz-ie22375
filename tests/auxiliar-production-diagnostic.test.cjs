@@ -150,6 +150,49 @@ test('Hub exposes independent Primaria and Secundaria Anexo 3 external links by 
     assert.equal(mods.includes('anexo3_sec'),false);
   }
 
+  // Real Secundaria session variations: uppercase, spaces, array niveles, tutorAulas, A/B classrooms, or wrong default 'primaria' with Secundaria classrooms
+  for(const secVariant of [
+    {role:'docente',nivel:'SECUNDARIA'},
+    {role:'docente',nivel:'  Secundaria \n'},
+    {role:'docente',nivel:null,niveles:['SECUNDARIA']},
+    {role:'docente',nivel:'',mods:['registro','matriz_sec']},
+    {role:'docente',nivel:'primaria',grados:null,areas:['Matemática'],aulas:['1|A','1|B'],asignaciones:{'Matemática':['1|A','1|B']}},
+    {role:'docente',nivel:'primaria',grados:[],areas:['Inglés'],aulas:['5|ÚNICA'],tutorAulas:['5|ÚNICA']}
+  ]){
+    const mods=Array.from(ctx.modsDe(secVariant));
+    assert.equal(mods.includes('anexo3_sec'),true,JSON.stringify(secVariant));
+    assert.equal(mods.includes('anexo3_pri'),false,JSON.stringify(secVariant));
+  }
+
+  // Dual-level teacher session (niveles: ['primaria', 'secundaria']) sees both cards
+  const dualMods=Array.from(ctx.modsDe({role:'docente',niveles:['primaria','secundaria'],grados:[1],aulas:['1|ÚNICA','2|A']}));
+  assert.equal(dualMods.includes('anexo3_pri'),true);
+  assert.equal(dualMods.includes('anexo3_sec'),true);
+
+  // End-to-end check using real Codigo.js login payload for a Secundaria DNI/account
+  const s=fixture('secundaria');
+  const docRows=s.server.tables.get('DocentesAcceso').rows;
+  const docList=JSON.parse(docRows[1][2]);
+  const secDoc=docList.find(d=>d.user==='test-secondary');
+  secDoc.user='40506070';
+  secDoc.pass='synthetic-dni-pass';
+  docRows[1][2]=JSON.stringify(docList);
+  s.server.cacheEntries.clear();
+  const realLogin=s.server.post({action:'login',tipo:'docente',usuario:'40506070',password:'synthetic-dni-pass'});
+  assert.equal(realLogin.ok,true);
+  sessionRaw=JSON.stringify({
+    user:realLogin.user,label:realLogin.label,nivel:realLogin.nivel,role:realLogin.role,
+    niveles:realLogin.niveles||null,grados:realLogin.grados||null,areas:realLogin.areas||null,
+    aulas:realLogin.aulas||null,asignaciones:realLogin.asignaciones||null,tutorAulas:realLogin.tutorAulas||[],
+    aportesTransversales:realLogin.aportesTransversales||{},mods:realLogin.mods||[],
+    token:realLogin.token,tokenExp:realLogin.tokenExp,permisosVersion:realLogin.permisosVersion,ts:Date.now()
+  });
+  ctx.mostrarHub();
+  assert.ok(el('modulos').innerHTML.includes(`<a class="mod-card" href="${anexo3SecUrl}" target="_blank" rel="noopener noreferrer">`));
+  assert.ok(el('modulos').innerHTML.includes('Ficha de Trayectoria — Secundaria (Anexo N.° 3)'));
+  assert.equal(el('modulos').innerHTML.includes(anexo3PriUrl),false);
+  assert.equal(el('modulos').innerHTML.includes('Ficha de Trayectoria — Primaria (Anexo N.° 3)'),false);
+
   // Primaria teacher sees only Primaria Anexo 3 card
   sessionRaw=JSON.stringify({user:'synthetic-pri',label:'Synthetic Primaria',role:'docente',nivel:'primaria',token:'synthetic-token',tokenExp:Date.now()+60000,ts:Date.now()});
   ctx.mostrarHub();
