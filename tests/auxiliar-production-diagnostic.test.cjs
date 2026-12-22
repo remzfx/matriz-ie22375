@@ -91,19 +91,24 @@ test('An HTTP 404 is a transport failure before login JSON parsing, not a denied
 });
 
 test('Every academic production Web App endpoint uses the verified deployment ID',()=>{
-  const anexo3Url='https://script.google.com/macros/s/AKfycbw1rfNewM3ROPxAFM7afjZmTpSuS7jQjgS9bekjFoBg3MUwfnywYp58UmlIinKlMnYAXw/exec';
-  const anexo3ExternalLine=`const ANEXO3_APP_URL = '${anexo3Url}';\n`;
+  const anexo3PriUrl='https://script.google.com/macros/s/AKfycbw1rfNewM3ROPxAFM7afjZmTpSuS7jQjgS9bekjFoBg3MUwfnywYp58UmlIinKlMnYAXw/exec';
+  const anexo3SecUrl='https://script.google.com/macros/s/AKfycbxwgkcky8dTGfUa4JDurtE6PB4RUFvI_P-nEz-E244uYB65nP869i4twtXol4DiChbUng/exec';
+  const anexo3PriLine=`const ANEXO3_PRIMARIA_URL = '${anexo3PriUrl}';\n`;
+  const anexo3SecLine=`const ANEXO3_SECUNDARIA_URL = '${anexo3SecUrl}';\n`;
   const urls=[];
   for(const file of fs.readdirSync(path.join(__dirname,'..')).filter(f=>/\.(?:html|js)$/.test(f))){
-    // The independently tested electoral app and Anexo 3 module are external links, not the academic API.
+    // The independently tested electoral app and Anexo 3 Primaria/Secundaria modules are external links, not the academic API.
     // Only their exact reviewed declarations are excluded; unexpected URLs still fail this guard.
     let source=read(file);
     if(file==='admin.html')source=require('./admin-elections-boundary.cjs')(source.replace(/\r\n/g,'\n'));
     if(file==='index.html'){
       const normalized=source.replace(/\r\n/g,'\n');
-      assert.equal((normalized.match(/const ANEXO3_APP_URL\s*=/g)||[]).length,1);
-      assert.ok(normalized.includes(anexo3ExternalLine));
-      source=normalized.replace(anexo3ExternalLine,'');
+      assert.doesNotMatch(normalized,/\bANEXO3_APP_URL\b/);
+      assert.equal((normalized.match(/const ANEXO3_PRIMARIA_URL\s*=/g)||[]).length,1);
+      assert.equal((normalized.match(/const ANEXO3_SECUNDARIA_URL\s*=/g)||[]).length,1);
+      assert.ok(normalized.includes(anexo3PriLine));
+      assert.ok(normalized.includes(anexo3SecLine));
+      source=normalized.replace(anexo3PriLine,'').replace(anexo3SecLine,'');
     }
     urls.push(...Array.from(source.matchAll(/https:\/\/script\.google\.com\/macros\/s\/[^\s"'<>]+/g),m=>m[0]));
   }
@@ -111,8 +116,10 @@ test('Every academic production Web App endpoint uses the verified deployment ID
   assert.deepEqual([...new Set(urls)],['https://script.google.com/macros/s/AKfycbxI0pfjZfeecboqvwx4YOjcvyGTGVa1smmyyE9kNQCmNgNL3tDXwFlPUL0i1DJ2DwBNIg/exec']);
 });
 
-test('Hub exposes independent Anexo 3 external link only to admin and teachers in a new tab',()=>{
-  const anexo3Url='https://script.google.com/macros/s/AKfycbw1rfNewM3ROPxAFM7afjZmTpSuS7jQjgS9bekjFoBg3MUwfnywYp58UmlIinKlMnYAXw/exec';
+test('Hub exposes independent Primaria and Secundaria Anexo 3 external links by level in a new tab',()=>{
+  const anexo3PriUrl='https://script.google.com/macros/s/AKfycbw1rfNewM3ROPxAFM7afjZmTpSuS7jQjgS9bekjFoBg3MUwfnywYp58UmlIinKlMnYAXw/exec';
+  const anexo3SecUrl='https://script.google.com/macros/s/AKfycbxwgkcky8dTGfUa4JDurtE6PB4RUFvI_P-nEz-E244uYB65nP869i4twtXol4DiChbUng/exec';
+  const teacherNote='Usa tu correo institucional para registrar calificaciones AD/A/B/C y observaciones';
   const els={};
   const el=id=>(els[id] ||= {value:'',readOnly:false,textContent:'',innerHTML:'',classList:{add(){},remove(){}}});
   let sessionRaw=null;
@@ -124,16 +131,55 @@ test('Hub exposes independent Anexo 3 external link only to admin and teachers i
     AbortController:class{abort(){}},setTimeout:()=>1,clearTimeout(){},performance:{now:()=>0}
   });
   new vm.Script([...read('index.html').matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1]).runInContext(ctx);
-  assert.equal(Array.from(ctx.modsDe({role:'admin',user:'admin'})).includes('anexo3'),true);
-  assert.equal(Array.from(ctx.modsDe({role:'docente',nivel:'primaria'})).includes('anexo3'),true);
-  assert.equal(Array.from(ctx.modsDe({role:'docente',nivel:'secundaria'})).includes('anexo3'),true);
-  assert.equal(Array.from(ctx.modsDe({role:'auxiliar',user:'auxiliar'})).includes('anexo3'),false);
-  assert.equal(Array.from(ctx.modsDe({role:'pip',user:'pip'})).includes('anexo3'),false);
-  sessionRaw=JSON.stringify({user:'synthetic-doc',label:'Synthetic Teacher',role:'docente',nivel:'secundaria',token:'synthetic-token',tokenExp:Date.now()+60000,ts:Date.now()});
+
+  const adminMods=Array.from(ctx.modsDe({role:'admin',user:'admin'}));
+  assert.equal(adminMods.includes('anexo3_pri'),true);
+  assert.equal(adminMods.includes('anexo3_sec'),true);
+
+  const priMods=Array.from(ctx.modsDe({role:'docente',nivel:'primaria'}));
+  assert.equal(priMods.includes('anexo3_pri'),true);
+  assert.equal(priMods.includes('anexo3_sec'),false);
+
+  const secMods=Array.from(ctx.modsDe({role:'docente',nivel:'secundaria'}));
+  assert.equal(secMods.includes('anexo3_pri'),false);
+  assert.equal(secMods.includes('anexo3_sec'),true);
+
+  for(const denied of [{role:'auxiliar',user:'auxiliar'},{role:'pip',user:'pip'},{role:'docente'}]){
+    const mods=Array.from(ctx.modsDe(denied));
+    assert.equal(mods.includes('anexo3_pri'),false);
+    assert.equal(mods.includes('anexo3_sec'),false);
+  }
+
+  // Primaria teacher sees only Primaria Anexo 3 card
+  sessionRaw=JSON.stringify({user:'synthetic-pri',label:'Synthetic Primaria',role:'docente',nivel:'primaria',token:'synthetic-token',tokenExp:Date.now()+60000,ts:Date.now()});
   ctx.mostrarHub();
-  assert.ok(el('modulos').innerHTML.includes(`<a class="mod-card" href="${anexo3Url}" target="_blank" rel="noopener noreferrer">`));
-  assert.ok(el('modulos').innerHTML.includes('Ficha de Trayectoria (Anexo N.° 3)'));
-  assert.ok(el('modulos').innerHTML.includes('Usa tu correo institucional para registrar calificaciones AD/A/B/C y observaciones'));
+  assert.ok(el('modulos').innerHTML.includes(`<a class="mod-card" href="${anexo3PriUrl}" target="_blank" rel="noopener noreferrer">`));
+  assert.ok(el('modulos').innerHTML.includes('Ficha de Trayectoria — Primaria (Anexo N.° 3)'));
+  assert.equal(el('modulos').innerHTML.includes(anexo3SecUrl),false);
+  assert.equal(el('modulos').innerHTML.includes('Ficha de Trayectoria — Secundaria (Anexo N.° 3)'),false);
+  assert.equal((el('modulos').innerHTML.match(new RegExp(teacherNote.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length,1);
+  assert.doesNotMatch(el('modulos').innerHTML,/<iframe/i);
+  assert.equal(el('modulos').innerHTML.includes('synthetic-token'),false);
+
+  // Secundaria teacher sees only Secundaria Anexo 3 card
+  sessionRaw=JSON.stringify({user:'synthetic-sec',label:'Synthetic Secundaria',role:'docente',nivel:'secundaria',token:'synthetic-token',tokenExp:Date.now()+60000,ts:Date.now()});
+  ctx.mostrarHub();
+  assert.ok(el('modulos').innerHTML.includes(`<a class="mod-card" href="${anexo3SecUrl}" target="_blank" rel="noopener noreferrer">`));
+  assert.ok(el('modulos').innerHTML.includes('Ficha de Trayectoria — Secundaria (Anexo N.° 3)'));
+  assert.equal(el('modulos').innerHTML.includes(anexo3PriUrl),false);
+  assert.equal(el('modulos').innerHTML.includes('Ficha de Trayectoria — Primaria (Anexo N.° 3)'),false);
+  assert.equal((el('modulos').innerHTML.match(new RegExp(teacherNote.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length,1);
+  assert.doesNotMatch(el('modulos').innerHTML,/<iframe/i);
+  assert.equal(el('modulos').innerHTML.includes('synthetic-token'),false);
+
+  // Administrator sees both Primaria and Secundaria Anexo 3 cards, each with the teacher note
+  sessionRaw=JSON.stringify({user:'admin',label:'Admin',role:'admin',token:'synthetic-token',tokenExp:Date.now()+60000,ts:Date.now()});
+  ctx.mostrarHub();
+  assert.ok(el('modulos').innerHTML.includes(`<a class="mod-card" href="${anexo3PriUrl}" target="_blank" rel="noopener noreferrer">`));
+  assert.ok(el('modulos').innerHTML.includes(`<a class="mod-card" href="${anexo3SecUrl}" target="_blank" rel="noopener noreferrer">`));
+  assert.ok(el('modulos').innerHTML.includes('Ficha de Trayectoria — Primaria (Anexo N.° 3)'));
+  assert.ok(el('modulos').innerHTML.includes('Ficha de Trayectoria — Secundaria (Anexo N.° 3)'));
+  assert.equal((el('modulos').innerHTML.match(new RegExp(teacherNote.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length,2);
   assert.doesNotMatch(el('modulos').innerHTML,/<iframe/i);
   assert.equal(el('modulos').innerHTML.includes('synthetic-token'),false);
 });
