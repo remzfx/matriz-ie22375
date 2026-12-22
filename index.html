@@ -450,9 +450,39 @@ function nivelesDocenteDe(s) {
   if (sec) out.push('secundaria');
   return out;
 }
+function auxiliarTieneSecundaria(s) {
+  if (!s || typeof s !== 'object') return false;
+  const crudos = [];
+  if (Array.isArray(s.niveles)) crudos.push.apply(crudos, s.niveles);
+  else if (s.niveles) crudos.push(s.niveles);
+  if (Array.isArray(s.nivel)) crudos.push.apply(crudos, s.nivel);
+  else if (s.nivel) crudos.push(s.nivel);
+  let sec = false;
+  crudos.forEach(function (v) {
+    String(v || '').trim().toLowerCase().split(/[\s,;/|]+/).forEach(function (tok) {
+      if (tok === 'secundaria' || tok === 'sec') sec = true;
+    });
+  });
+  if (!sec && s.token && typeof atob === 'function') {
+    try {
+      const claims = JSON.parse(atob(String(s.token).split('.')[0].replace(/-/g, '+').replace(/_/g, '/')));
+      if (claims && Array.isArray(claims.niveles)) {
+        claims.niveles.forEach(function (v) {
+          const tok = String(v || '').trim().toLowerCase();
+          if (tok === 'secundaria' || tok === 'sec') sec = true;
+        });
+      }
+    } catch (_) {}
+  }
+  return sec;
+}
 function modsDe(s) {
   if (s.role === 'admin' || s.user === 'admin') return ['admin_bd','registro','auxiliar','wa_grupos','matriz_pri','matriz_sec','aip','anexo3_pri','anexo3_sec'];
-  if (s.role === 'auxiliar' || s.user === 'auxiliar') return ['auxiliar','wa_grupos'];
+  if (s.role === 'auxiliar' || s.user === 'auxiliar') {
+    const auxMods = ['auxiliar','wa_grupos'];
+    if (auxiliarTieneSecundaria(s)) auxMods.push('anexo3_aux_sec');
+    return auxMods;
+  }
   if (s.role === 'pip' || s.user === 'pip') return ['aip'];
   const niveles = nivelesDocenteDe(s);
   const out = ['registro'];
@@ -488,7 +518,8 @@ function mostrarHub() {
     wa_grupos: { href:'auxiliar.html?vista=masivo', title:'Envío masivo', desc:'Listas de asistencia a los grupos de WhatsApp', badge:'WHATSAPP' },
     aip: { href:'aula_innovacion.html', title:'Aula de innovación (AIP)', desc:'Horario mensual · competencia 28', badge:'Innovación' },
     anexo3_pri: { href:ANEXO3_PRIMARIA_URL, title:'Ficha de Trayectoria — Primaria (Anexo N.° 3)', desc:'Registro por áreas, tutoría e impresión oficial A4', badge:'ANEXO N.° 3 · PRIMARIA', external:true, note:'Usa tu correo institucional para registrar calificaciones AD/A/B/C y observaciones' },
-    anexo3_sec: { href:ANEXO3_SECUNDARIA_URL, title:'Ficha de Trayectoria — Secundaria (Anexo N.° 3)', desc:'Registro por áreas, tutoría e impresión oficial A4', badge:'ANEXO N.° 3 · SECUNDARIA', external:true, note:'Usa tu correo institucional para registrar calificaciones AD/A/B/C y observaciones' }
+    anexo3_sec: { href:ANEXO3_SECUNDARIA_URL, title:'Ficha de Trayectoria — Secundaria (Anexo N.° 3)', desc:'Registro por áreas, tutoría e impresión oficial A4', badge:'ANEXO N.° 3 · SECUNDARIA', external:true, note:'Usa tu correo institucional para registrar calificaciones AD/A/B/C y observaciones' },
+    anexo3_aux_sec: { href:ANEXO3_SECUNDARIA_URL, title:'Ficha de Trayectoria (Secundaria)', desc:'Secciones V (Asistencia) y VI (Nota de conducta 0–20)', badge:'ANEXO N.° 3', external:true }
 
   };
   const keys = modsDe(s).filter(m => catalog[m]);

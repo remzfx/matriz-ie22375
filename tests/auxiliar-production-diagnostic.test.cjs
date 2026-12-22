@@ -128,7 +128,7 @@ test('Hub exposes independent Primaria and Secundaria Anexo 3 external links by 
     sessionStorage:{getItem:k=>k==='ie22375_session_v1'?sessionRaw:null,setItem(){},removeItem(){}},
     localStorage:{getItem:()=>null,setItem(){},removeItem(){}},
     fetch:()=>Promise.resolve({text:()=>Promise.resolve('')}),
-    AbortController:class{abort(){}},setTimeout:()=>1,clearTimeout(){},performance:{now:()=>0}
+    AbortController:class{abort(){}},setTimeout:()=>1,clearTimeout(){},performance:{now:()=>0},atob
   });
   new vm.Script([...read('index.html').matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1]).runInContext(ctx);
 
@@ -144,10 +144,21 @@ test('Hub exposes independent Primaria and Secundaria Anexo 3 external links by 
   assert.equal(secMods.includes('anexo3_pri'),false);
   assert.equal(secMods.includes('anexo3_sec'),true);
 
-  for(const denied of [{role:'auxiliar',user:'auxiliar'},{role:'pip',user:'pip'},{role:'docente'}]){
+  for(const denied of [{role:'auxiliar',user:'auxiliar'},{role:'auxiliar',user:'aux-pri',nivel:'primaria',niveles:['primaria']},{role:'pip',user:'pip'},{role:'docente'}]){
     const mods=Array.from(ctx.modsDe(denied));
     assert.equal(mods.includes('anexo3_pri'),false);
     assert.equal(mods.includes('anexo3_sec'),false);
+    assert.equal(mods.includes('anexo3_aux_sec'),false);
+  }
+
+  // Secundaria Auxiliar gets the 3rd direct card (anexo3_aux_sec) alongside 'auxiliar' and 'wa_grupos', without teacher/admin cards
+  for(const auxSecVariant of [
+    {role:'auxiliar',user:'aux-sec',nivel:'secundaria',niveles:['secundaria']},
+    {role:'auxiliar',user:'aux-sec',nivel:'SECUNDARIA'},
+    {role:'auxiliar',user:'aux-both',nivel:'multiple',niveles:['primaria','secundaria']}
+  ]){
+    const mods=Array.from(ctx.modsDe(auxSecVariant));
+    assert.deepEqual(mods,['auxiliar','wa_grupos','anexo3_aux_sec']);
   }
 
   // Real Secundaria session variations: uppercase, spaces, array niveles, tutorAulas, A/B classrooms, or wrong default 'primaria' with Secundaria classrooms
@@ -214,6 +225,42 @@ test('Hub exposes independent Primaria and Secundaria Anexo 3 external links by 
   assert.equal((el('modulos').innerHTML.match(new RegExp(teacherNote.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length,1);
   assert.doesNotMatch(el('modulos').innerHTML,/<iframe/i);
   assert.equal(el('modulos').innerHTML.includes('synthetic-token'),false);
+
+  // End-to-end check using real Codigo.js login payload for a Secundaria Auxiliar account
+  const realAuxSecLogin=s.server.post({action:'login',tipo:'auxiliar',usuario:'diagnostic-aux',password:'synthetic-pass'});
+  assert.equal(realAuxSecLogin.ok,true);
+  sessionRaw=JSON.stringify({
+    user:realAuxSecLogin.user,label:realAuxSecLogin.label,nivel:realAuxSecLogin.nivel,role:realAuxSecLogin.role,
+    niveles:realAuxSecLogin.niveles||null,mods:realAuxSecLogin.mods||[],
+    token:realAuxSecLogin.token,tokenExp:realAuxSecLogin.tokenExp,permisosVersion:realAuxSecLogin.permisosVersion,ts:Date.now()
+  });
+  ctx.mostrarHub();
+  const auxSecCards=el('modulos').innerHTML.match(/<a class="mod-card"[\s\S]*?<\/a>/g)||[];
+  assert.equal(auxSecCards.length,3);
+  assert.ok(auxSecCards[0].includes('Asistencia de ingreso'));
+  assert.ok(auxSecCards[1].includes('Envío masivo'));
+  assert.ok(auxSecCards[2].includes(`href="${anexo3SecUrl}" target="_blank" rel="noopener noreferrer"`));
+  assert.ok(auxSecCards[2].includes('>ANEXO N.° 3<'));
+  assert.ok(auxSecCards[2].includes('>Ficha de Trayectoria (Secundaria)<'));
+  assert.ok(auxSecCards[2].includes('>Secciones V (Asistencia) y VI (Nota de conducta 0–20)<'));
+  assert.equal(el('modulos').innerHTML.includes(anexo3PriUrl),false);
+  assert.doesNotMatch(el('modulos').innerHTML,/<iframe/i);
+  assert.equal(el('modulos').innerHTML.includes(realAuxSecLogin.token),false);
+
+  // Primaria Auxiliar keeps only the 2 original cards ("Asistencia de ingreso" and "Envío masivo")
+  const sPriAux=fixture('primaria');
+  const realAuxPriLogin=sPriAux.server.post({action:'login',tipo:'auxiliar',usuario:'diagnostic-aux',password:'synthetic-pass'});
+  assert.equal(realAuxPriLogin.ok,true);
+  sessionRaw=JSON.stringify({
+    user:realAuxPriLogin.user,label:realAuxPriLogin.label,nivel:realAuxPriLogin.nivel,role:realAuxPriLogin.role,
+    niveles:realAuxPriLogin.niveles||null,mods:realAuxPriLogin.mods||[],
+    token:realAuxPriLogin.token,tokenExp:realAuxPriLogin.tokenExp,permisosVersion:realAuxPriLogin.permisosVersion,ts:Date.now()
+  });
+  ctx.mostrarHub();
+  const auxPriCards=el('modulos').innerHTML.match(/<a class="mod-card"[\s\S]*?<\/a>/g)||[];
+  assert.equal(auxPriCards.length,2);
+  assert.equal(el('modulos').innerHTML.includes(anexo3SecUrl),false);
+  assert.equal(el('modulos').innerHTML.includes(anexo3PriUrl),false);
 
   // Administrator sees both Primaria and Secundaria Anexo 3 cards, each with the teacher note
   sessionRaw=JSON.stringify({user:'admin',label:'Admin',role:'admin',token:'synthetic-token',tokenExp:Date.now()+60000,ts:Date.now()});
