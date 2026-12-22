@@ -132,7 +132,9 @@ test('Hub exposes independent Anexo 3 external link only to admin and teachers i
   sessionRaw=JSON.stringify({user:'synthetic-doc',label:'Synthetic Teacher',role:'docente',nivel:'secundaria',token:'synthetic-token',tokenExp:Date.now()+60000,ts:Date.now()});
   ctx.mostrarHub();
   assert.ok(el('modulos').innerHTML.includes(`<a class="mod-card" href="${anexo3Url}" target="_blank" rel="noopener noreferrer">`));
-  assert.ok(el('modulos').innerHTML.includes('Ficha de Trayectoria (Anexo 3)'));
+  assert.ok(el('modulos').innerHTML.includes('Ficha de Trayectoria (Anexo N.° 3)'));
+  assert.ok(el('modulos').innerHTML.includes('Usa tu correo institucional para registrar calificaciones AD/A/B/C y observaciones'));
+  assert.doesNotMatch(el('modulos').innerHTML,/<iframe/i);
   assert.equal(el('modulos').innerHTML.includes('synthetic-token'),false);
 });
 
