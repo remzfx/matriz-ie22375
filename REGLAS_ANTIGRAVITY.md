@@ -10,3 +10,4 @@
 - [VALIDADO] Primaria (Anexo N° 3): guardado, asistencia, firmas digitales PNG/JPG, vista oficial A4 PDF y carga de notas por competencias de 1° a 6° en NOTAS_ACTAS.
 - [VALIDADO] Secundaria (Anexo N° 3): guardado, asistencia, conducta 0–20 (BANCO_CONDUCTA), firmas digitales PNG/JPG y vista oficial A4 PDF.
 - [VALIDADO] Higiene de código / limpieza previa en rama main (PLAN_SISTEMITA_3.0.md).
+- [VALIDADO] (2026-12-26) Rol Director y Panel exclusivo Anexo N° 3: gestión de cuentas con hash en Admin → Director (ConfigSistema), login aislado con revocación de sesión y tarjetas externas Primaria/Secundaria en pestaña nueva sin iframe.
