@@ -95,31 +95,27 @@
   </div>
   <div id="viewDirector" class="hidden min-h-screen flex flex-col">
     <header class="hub-header bg-gradient-to-r from-slate-900 to-sky-900 text-white border-b border-slate-800">
-      <div class="shell shell-wide max-w-7xl mx-auto px-4 pb-3 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="text-[10px] font-bold tracking-widest text-sky-200 uppercase">I.E. N.° 22375 · Santa Rosa de los Molinos · <span id="lblNombreDirector">Dirección</span></div>
-            <h2 class="text-base sm:text-lg font-black truncate">Panel de Dirección — Fichas del Estudiante (Anexo N° 3)</h2>
-          </div>
-          <button type="button" id="btnCerrarDirector" class="btn btn-ghost text-xs font-extrabold" style="width:auto;min-height:44px;padding:0.55rem 1rem" onclick="cerrarSesion()">Cerrar sesión</button>
+      <div class="shell shell-ops max-w-lg mx-auto px-4 pb-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold tracking-widest text-sky-200 uppercase">I.E. N.° 22375 · Santa Rosa de los Molinos · <span id="lblNombreDirector">Dirección</span></div>
+          <h2 class="text-base sm:text-lg font-black truncate">Panel de Dirección — Fichas del Estudiante (Anexo N° 3)</h2>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-          <button type="button" id="tabDirectorPrimaria" onclick="cambiarModuloDirector('primaria')"
-            class="min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-extrabold border transition flex items-center justify-center gap-2 bg-white text-slate-900 border-white shadow-sm">
-            Ficha del Estudiante — Primaria
-          </button>
-          <button type="button" id="tabDirectorSecundaria" onclick="cambiarModuloDirector('secundaria')"
-            class="min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-bold border transition flex items-center justify-center gap-2 bg-white/10 border-white/25 text-white hover:bg-white/20">
-            Ficha del Estudiante — Secundaria
-          </button>
-        </div>
+        <button type="button" id="btnCerrarDirector" class="btn btn-ghost text-xs font-extrabold" style="width:auto;min-height:44px;padding:0.55rem 1rem" onclick="cerrarSesion()">Cerrar sesión</button>
       </div>
     </header>
-    <div class="shell shell-wide max-w-7xl mx-auto px-2 sm:px-4 py-3 flex-1 w-full">
-      <div id="avisoDirectorPlaceholder" class="hidden mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 font-semibold"></div>
-      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden w-full">
-        <iframe id="iframeDirectorAnexo3" title="Panel de Dirección — Fichas del Estudiante (Anexo N° 3)"
-          class="w-full border-0 block bg-slate-50" style="height:82vh" loading="lazy"></iframe>
+    <div class="shell shell-ops max-w-lg mx-auto px-4 py-6 w-full space-y-4">
+      <p class="text-sm text-slate-500">Seleccione la Ficha del Estudiante (se abrirá en una pestaña nueva):</p>
+      <div id="tarjetasDirector" class="grid gap-3.5">
+        <a id="linkDirectorPrimaria" class="mod-card" target="_blank" rel="noopener noreferrer">
+          <div class="text-[10px] font-bold tracking-widest text-sky-700 uppercase">ANEXO N.° 3 · PRIMARIA</div>
+          <div class="font-black text-lg mt-0.5 text-slate-900">Ficha del Estudiante — Primaria</div>
+          <div class="text-sm text-slate-500 mt-0.5">1° a 6° Grado · Revisión, firma digital e impresión oficial A4</div>
+        </a>
+        <a id="linkDirectorSecundaria" class="mod-card" target="_blank" rel="noopener noreferrer">
+          <div class="text-[10px] font-bold tracking-widest text-indigo-700 uppercase">ANEXO N.° 3 · SECUNDARIA</div>
+          <div class="font-black text-lg mt-0.5 text-slate-900">Ficha del Estudiante — Secundaria</div>
+          <div class="text-sm text-slate-500 mt-0.5">1° a 5° Año · Revisión, firma digital e impresión oficial A4</div>
+        </a>
       </div>
     </div>
   </div>
@@ -432,12 +428,6 @@ function cerrarSesion() {
   clearSession();
   const viewDir = document.getElementById('viewDirector');
   if (viewDir && viewDir.classList) viewDir.classList.add('hidden');
-  const frameDir = document.getElementById('iframeDirectorAnexo3');
-  if (frameDir) {
-    if (typeof frameDir.removeAttribute === 'function') frameDir.removeAttribute('src');
-    else frameDir.src = '';
-  }
-  moduloDirectorActivo = '';
   document.getElementById('viewHub').classList.add('hidden');
   document.getElementById('viewLogin').classList.remove('hidden');
   document.getElementById('inpPass').value = '';
@@ -535,59 +525,23 @@ function modsDe(s) {
 // =========================================================================
 // PANEL DE DIRECCIÓN — FICHAS DEL ESTUDIANTE (ANEXO N° 3)
 // =========================================================================
-const URL_PRIMARIA = ANEXO3_PRIMARIA_URL;
-const URL_SECUNDARIA = ANEXO3_SECUNDARIA_URL;
-let moduloDirectorActivo = '';
-
-function resolverUrlModuloDirector(nivel) {
-  const raw = String(nivel === 'secundaria' ? URL_SECUNDARIA : URL_PRIMARIA || '').trim();
-  if (raw && !/^PEGAR_AQUI_/i.test(raw)) return { url: raw, placeholder: false };
-  const fallback = nivel === 'secundaria' ? ANEXO3_SECUNDARIA_URL : ANEXO3_PRIMARIA_URL;
-  return { url: fallback, placeholder: true };
-}
-
-function cambiarModuloDirector(nivel) {
-  const destino = nivel === 'secundaria' ? 'secundaria' : 'primaria';
-  const btnPri = document.getElementById('tabDirectorPrimaria');
-  const btnSec = document.getElementById('tabDirectorSecundaria');
-  const claseActiva = 'min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-extrabold border transition flex items-center justify-center gap-2 bg-white text-slate-900 border-white shadow-sm';
-  const claseInactiva = 'min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-bold border transition flex items-center justify-center gap-2 bg-white/10 border-white/25 text-white hover:bg-white/20';
-  if (btnPri) btnPri.className = destino === 'primaria' ? claseActiva : claseInactiva;
-  if (btnSec) btnSec.className = destino === 'secundaria' ? claseActiva : claseInactiva;
-  const info = resolverUrlModuloDirector(destino);
-  const aviso = document.getElementById('avisoDirectorPlaceholder');
-  if (aviso) {
-    if (!info.url) {
-      aviso.textContent = 'Pegue el enlace publicado de Apps Script en ' + (destino === 'secundaria' ? 'URL_SECUNDARIA' : 'URL_PRIMARIA') + ' para cargar este módulo.';
-      aviso.classList.remove('hidden');
-    } else {
-      aviso.classList.add('hidden');
-    }
-  }
-  const frame = document.getElementById('iframeDirectorAnexo3');
-  if (frame) {
-    const actual = typeof frame.getAttribute === 'function' ? frame.getAttribute('src') : (frame.src || '');
-    if (moduloDirectorActivo !== destino || actual !== info.url) {
-      moduloDirectorActivo = destino;
-      if (info.url) {
-        if (typeof frame.setAttribute === 'function') frame.setAttribute('src', info.url);
-        frame.src = info.url;
-      } else {
-        if (typeof frame.removeAttribute === 'function') frame.removeAttribute('src');
-        frame.src = '';
-      }
-    }
-  }
-}
-
 function mostrarPanelDirector(s) {
   document.getElementById('viewLogin').classList.add('hidden');
   document.getElementById('viewHub').classList.add('hidden');
   const lblDir = document.getElementById('lblNombreDirector');
   if (lblDir) lblDir.textContent = (s && s.label) ? s.label : 'Dirección';
+  const linkPri = document.getElementById('linkDirectorPrimaria');
+  if (linkPri) {
+    linkPri.href = ANEXO3_PRIMARIA_URL;
+    if (typeof linkPri.setAttribute === 'function') linkPri.setAttribute('href', ANEXO3_PRIMARIA_URL);
+  }
+  const linkSec = document.getElementById('linkDirectorSecundaria');
+  if (linkSec) {
+    linkSec.href = ANEXO3_SECUNDARIA_URL;
+    if (typeof linkSec.setAttribute === 'function') linkSec.setAttribute('href', ANEXO3_SECUNDARIA_URL);
+  }
   const viewDir = document.getElementById('viewDirector');
   if (viewDir) viewDir.classList.remove('hidden');
-  cambiarModuloDirector(moduloDirectorActivo || 'primaria');
 }
 
 function irModulo(href) {

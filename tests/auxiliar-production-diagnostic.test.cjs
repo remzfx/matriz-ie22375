@@ -274,19 +274,21 @@ test('Hub exposes independent Primaria and Secundaria Anexo 3 external links by 
   assert.equal(el('modulos').innerHTML.includes('synthetic-token'),false);
 });
 
-test('Director account managed from Admin → Director (ConfigSistema hashed) logs into exclusive Anexo 3 panel, supports user/name/password rotation with token revocation and denies academic endpoints',async()=>{
+test('Director account managed from Admin → Director (ConfigSistema hashed) logs into exclusive Anexo 3 panel with two external new-tab cards (no iframe), supports user/name/password rotation with token revocation and denies academic endpoints',async()=>{
+  const anexo3PriUrl='https://script.google.com/macros/s/AKfycbw1rfNewM3ROPxAFM7afjZmTpSuS7jQjgS9bekjFoBg3MUwfnywYp58UmlIinKlMnYAXw/exec';
+  const anexo3SecUrl='https://script.google.com/macros/s/AKfycbxwgkcky8dTGfUa4JDurtE6PB4RUFvI_P-nEz-E244uYB65nP869i4twtXol4DiChbUng/exec';
   const indexHtml=read('index.html');
   const adminHtml=read('admin.html');
   assert.match(indexHtml,/<option value="director">Director<\/option>/);
   assert.match(indexHtml,/Panel de Dirección — Fichas del Estudiante \(Anexo N° 3\)/);
   assert.match(indexHtml,/>Cerrar sesión<\/button>/);
-  assert.match(indexHtml,/>[\s]*Ficha del Estudiante — Primaria[\s]*<\/button>/);
-  assert.match(indexHtml,/>[\s]*Ficha del Estudiante — Secundaria[\s]*<\/button>/);
+  assert.doesNotMatch(indexHtml,/<iframe/i);
   const viewDirBlock=indexHtml.slice(indexHtml.indexOf('<div id="viewDirector"'),indexHtml.indexOf('<script>',indexHtml.indexOf('<div id="viewDirector"')));
-  assert.doesNotMatch(viewDirBlock,/registro\.html|admin\.html|auxiliar\.html|primaria\.html|secundaria\.html|aula_innovacion\.html|photochecks\.html/i);
-  assert.match(indexHtml,/<iframe id="iframeDirectorAnexo3"[^>]*class="[^"]*border-0[^"]*"[^>]*style="height:82vh"[^>]*loading="lazy"/);
-  assert.match(indexHtml,/const URL_PRIMARIA\s*=\s*ANEXO3_PRIMARIA_URL;/);
-  assert.match(indexHtml,/const URL_SECUNDARIA\s*=\s*ANEXO3_SECUNDARIA_URL;/);
+  assert.match(viewDirBlock,/<a id="linkDirectorPrimaria"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+  assert.match(viewDirBlock,/<a id="linkDirectorSecundaria"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+  assert.match(viewDirBlock,/>Ficha del Estudiante — Primaria<\/div>/);
+  assert.match(viewDirBlock,/>Ficha del Estudiante — Secundaria<\/div>/);
+  assert.doesNotMatch(viewDirBlock,/registro\.html|admin\.html|auxiliar\.html|primaria\.html|secundaria\.html|aula_innovacion\.html|photochecks\.html|<iframe/i);
   assert.match(adminHtml,/id="tab-director"/);
   assert.match(adminHtml,/<script src="director-admin\.js"><\/script>/);
 
@@ -358,18 +360,12 @@ test('Director account managed from Admin → Director (ConfigSistema hashed) lo
   assert.equal(Array.from(ctx.modsDe(ses)).length,0);
   assert.ok(s.server.c.validarToken_(ses.token,'director'));
 
-  // Director view visible; Login and Hub views hidden
+  // Director view visible; Login and Hub views hidden; external links point directly to Primaria and Secundaria Anexo 3 URLs
   assert.equal(makeEl('viewDirector').classList.contains('hidden'),false);
   assert.equal(makeEl('viewLogin').classList.contains('hidden'),true);
   assert.equal(makeEl('viewHub').classList.contains('hidden'),true);
-
-  // Primaria loaded initially and switches cleanly to Secundaria
-  const priSrc=makeEl('iframeDirectorAnexo3').getAttribute('src');
-  assert.match(priSrc,/^https:\/\/script\.google\.com\/macros\/s\//);
-  ctx.cambiarModuloDirector('secundaria');
-  const secSrc=makeEl('iframeDirectorAnexo3').getAttribute('src');
-  assert.notEqual(secSrc,priSrc);
-  assert.match(secSrc,/^https:\/\/script\.google\.com\/macros\/s\//);
+  assert.equal(makeEl('linkDirectorPrimaria').href,anexo3PriUrl);
+  assert.equal(makeEl('linkDirectorSecundaria').href,anexo3SecUrl);
 
   // Director token has zero privileges on protected academic/student/admin endpoints
   assert.equal(s.server.post({action:'loadstudents',token:ses.token}).ok,false);
@@ -404,13 +400,12 @@ test('Director account managed from Admin → Director (ConfigSistema hashed) lo
   assert.equal(s.server.post({action:'login',tipo:'director',usuario:'dir.santarosa',password:'synthetic-dir-pass-1'}).ok,false);
   assert.equal(s.server.post({action:'login',tipo:'director',usuario:'dir.santarosa',password:'synthetic-dir-pass-2'}).ok,true);
 
-  // Logout hides Director panel, clears iframe src and returns to Login
+  // Logout hides Director panel and returns to Login
   ctx.cerrarSesion();
   assert.equal(ctx.getSession(),null);
   assert.equal(makeEl('viewDirector').classList.contains('hidden'),true);
   assert.equal(makeEl('viewHub').classList.contains('hidden'),true);
   assert.equal(makeEl('viewLogin').classList.contains('hidden'),false);
-  assert.equal(makeEl('iframeDirectorAnexo3').getAttribute('src'),null);
 });
 
 test('Explicit auxiliary revocation preserves pending attendance and removes both session copies',async()=>{
