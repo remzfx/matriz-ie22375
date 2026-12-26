@@ -121,6 +121,7 @@
       <button class="navbtn chip chip-off" data-tab="whatsapp" onclick="showTab('whatsapp')">WhatsApp</button>
       <button class="navbtn chip chip-off" data-tab="docentes" onclick="showTab('docentes')">Docentes</button>
       <button class="navbtn chip chip-off" data-tab="auxiliares" onclick="showTab('auxiliares')">Auxiliares</button>
+      <button class="navbtn chip chip-off" data-tab="director" onclick="showTab('director')">Director</button>
       <button class="navbtn chip chip-off" data-tab="config" onclick="showTab('config')">Respaldo</button>
       <button class="navbtn chip chip-off" data-tab="registroGeneral" onclick="showTab('registroGeneral')">Registro General</button>
       <a class="chip chip-off" href="transversales.html">Competencias transversales</a>
@@ -165,6 +166,11 @@
           <div class="text-2xl mb-1">🔐</div>
           <div class="font-black">Docentes y accesos</div>
           <div class="text-sm text-slate-500">Usuario, clave, grado (pri) o área (sec)</div>
+        </button>
+        <button class="card p-4 text-left hover:ring-2 hover:ring-sky-300" onclick="showTab('director')">
+          <div class="text-2xl mb-1">🏛️</div>
+          <div class="font-black">Dirección (Anexo N° 3)</div>
+          <div class="text-sm text-slate-500">Usuario, nombre y contraseña del perfil Director</div>
         </button>
         <button class="card p-4 text-left hover:ring-2 hover:ring-sky-300" onclick="showTab('whatsapp')">
           <div class="text-2xl mb-1">💬</div>
@@ -560,6 +566,21 @@
       <div id="auxLista" class="space-y-2"></div>
     </section>
 
+    <section id="tab-director" class="tab hidden space-y-3">
+      <h2 class="font-black text-lg">Dirección: cuenta de acceso al Panel Anexo N° 3</h2>
+      <p>Configuración privada en servidor (<code>ConfigSistema</code> con contraseña hash). Editar usuario, nombre, contraseña o estado revoca las sesiones anteriores de Dirección.</p>
+      <p id="dirEstado" role="status"></p>
+      <button class="btn" onclick="cargarDirectores()">Recargar desde servidor</button>
+      <div class="card p-4 space-y-3">
+        <label>Nombre del Director(a) <input id="dirNombre" autocomplete="off" maxlength="120" placeholder="Ej. Mag. Nombre y Apellidos"></label>
+        <label>Usuario o DNI <input id="dirUser" autocomplete="off" maxlength="80" placeholder="Ej. director o DNI"></label>
+        <label>Contraseña nueva <input id="dirPassword" type="password" autocomplete="new-password" placeholder="Vacío conserva la contraseña al editar"></label>
+        <label><input id="dirActivo" type="checkbox" checked> Activo</label>
+        <div><button id="dirGuardar" class="btn" onclick="guardarDirectorAdmin()">Guardar en servidor</button> <button class="btn" onclick="limpiarDirector()">Nuevo / limpiar</button></div>
+      </div>
+      <div id="dirLista" class="space-y-2"></div>
+    </section>
+
     <section id="tab-config" class="tab hidden">
       <div class="card p-4 space-y-3">
         <h2 class="font-black text-lg">Respaldo y exportación</h2>
@@ -788,6 +809,7 @@ function showTab(id) {
     b.className = 'navbtn chip ' + (on ? 'chip-on' : 'chip-off');
   });
   if (id === 'auxiliares') cargarAuxiliares();
+  if (id === 'director') cargarDirectores();
   if (id === 'docentes') { initDocentesUI(); }
   if (id === 'bd') { iniciarConsultaEstudiantes(); }
   if (id === 'periodos') { initPeriodosUI(); bajarPeriodosNube().then(function(p){ if(p) initPeriodosUI(); }); cargarCierreAsistencia(); }
@@ -2181,5 +2203,6 @@ if (sesionIndexAdmin()) {
 }
 </script>
 <script src="auxiliar-admin.js"></script>
+<script src="director-admin.js"></script>
 </body>
 </html>

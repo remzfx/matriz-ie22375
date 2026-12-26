@@ -276,6 +276,11 @@ function validarToken_(token, role, docentesConfig) {
     if (!auxiliar || auxiliar.activo !== true || !nivelesAuxiliar_(auxiliar.niveles).length || Number(claims.permisosVersion) !== config.ts) return null;
     claims.niveles = nivelesAuxiliar_(auxiliar.niveles);
   }
+  if (claims.role === 'director') {
+    const config = obtenerDirectoresConfig_();
+    const director = config.directores.find(function(d) { return d.user === normalizarUsuario_(claims.user); });
+    if (!director || director.activo !== true || Number(claims.permisosVersion) !== config.ts) return null;
+  }
   return claims;
 }
 
@@ -333,18 +338,60 @@ function guardarAuxiliar_(body) {
     return respuestaAuxiliares_({ts:ts,auxiliares:list});
   } finally { lock.releaseLock(); }
 }
+function obtenerDirectoresConfig_() {
+  const sh = asegurarConfig_(), last = sh.getLastRow();
+  let best = {directores:[], ts:0};
+  if (last < 2) return best;
+  sh.getRange(2,1,last-1,3).getValues().forEach(function(row) {
+    if (String(row[0]) !== 'DIRECTOR_ACCESOS' || Number(row[1]) < best.ts) return;
+    try { const list = JSON.parse(row[2]); if (Array.isArray(list)) best = {directores:list,ts:Number(row[1]) || 0}; } catch(e) {}
+  });
+  return best;
+}
+function hashDirectorPass_(user, pass) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(
+    'director-password:' + normalizarUsuario_(user) + ':' + pass, secretoToken_(), Utilities.Charset.UTF_8)).replace(/=+$/, '');
+}
+function respuestaDirectores_(config) {
+  return {ok:true,version:config.ts,directores:config.directores.map(function(d) {
+    return {user:d.user,nombre:d.nombre,activo:d.activo === true};
+  })};
+}
+function guardarDirector_(body) {
+  const lock = LockService.getScriptLock(); lock.waitLock(5000);
+  try {
+    const config = obtenerDirectoresConfig_();
+    if (Number(body.version) !== config.ts) return {ok:false,code:'CONFLICT',error:'La configuración cambió. Vuelve a cargar Dirección.'};
+    const input = body.director || {}, user = normalizarUsuario_(input.user);
+    if (!/^[a-z0-9._@-]{1,80}$/.test(user) || ['admin','pip'].indexOf(user) >= 0) return {ok:false,error:'Usuario inválido.'};
+    const prev = config.directores.find(function(d) { return d.user === user; });
+    const list = config.directores.filter(function(d) { return d.user !== user; });
+    if (!body.eliminar) {
+      const nombre = String(input.nombre || '').trim();
+      if (!nombre || nombre.length > 120) return {ok:false,error:'Indica el nombre completo del director.'};
+      let passHash = prev && prev.passHash;
+      const pass = String(input.password || '').trim();
+      if (pass) passHash = hashDirectorPass_(user,pass);
+      if (!passHash) return {ok:false,error:'Indica una contraseña para la cuenta de Dirección.'};
+      list.push({user:user,nombre:nombre,activo:input.activo === true,passHash:passHash});
+    } else if (!prev) return {ok:false,error:'Cuenta de Dirección inexistente.'};
+    const ts = Math.max(Date.now(),config.ts + 1), sh = asegurarConfig_();
+    sh.appendRow(['DIRECTOR_ACCESOS',ts,JSON.stringify(list)]);
+    return respuestaDirectores_({ts:ts,directores:list});
+  } finally { lock.releaseLock(); }
+}
 
 
 function responderLogin_(body) {
   const tipo = String(body.tipo || '').toLowerCase();
   const usuario = normalizarUsuario_(body.usuario);
   const pass = String(body.password == null ? '' : body.password).trim();
-  if (!pass || (['docente', 'admin', 'auxiliar', 'pip'].indexOf(tipo) < 0)) {
+  if (!pass || (['docente', 'admin', 'auxiliar', 'pip', 'director'].indexOf(tipo) < 0)) {
     return { ok: false, error: 'Usuario o contraseña incorrectos.' };
   }
 
-  // Admin y PIP no dependen de configuraciones de cuentas; Auxiliar usa su configuración privada.
-  // Evitar Sheets/CacheService en esos logins reduce la latencia del inicio.
+  // Admin y PIP no dependen de configuraciones de cuentas; Director y Auxiliar usan su configuración privada.
+  // Evitar Sheets/CacheService en logins de Admin/PIP reduce la latencia del inicio.
   let config = null;
   let perfil = null;
   if (tipo === 'admin') {
@@ -354,6 +401,15 @@ function responderLogin_(body) {
         user: 'admin', label: 'Administrador', role: 'admin', nivel: 'admin', grados: null,
         areas: null, aulas: null, asignaciones: null,
         mods: ['admin_bd', 'registro', 'auxiliar', 'wa_grupos', 'matriz_pri', 'matriz_sec', 'aip']
+      };
+    }
+  } else if (tipo === 'director') {
+    config = obtenerDirectoresConfig_();
+    const director = config.directores.find(function(d) { return d.user === usuario && d.activo === true; });
+    if (director && compararSeguro_(hashDirectorPass_(usuario,pass),director.passHash)) {
+      perfil = {
+        user: director.user, label: director.nombre, role: 'director', nivel: 'colegio', grados: null,
+        areas: null, aulas: null, asignaciones: null, mods: ['panel_director']
       };
     }
   } else if (tipo === 'auxiliar') {
@@ -2102,6 +2158,11 @@ function doPost(e) {
     if (action === 'loadauxiliares' || action === 'saveauxiliar') {
       if (!validarToken_(body.token,'admin')) return responder_({ok:false,error:'Sesión administrativa inválida.'});
       return responder_(action === 'loadauxiliares' ? respuestaAuxiliares_(obtenerAuxiliaresConfig_()) : guardarAuxiliar_(body));
+    }
+
+    if (action === 'loaddirector' || action === 'savedirector') {
+      if (!validarToken_(body.token,'admin')) return responder_({ok:false,error:'Sesión administrativa inválida.'});
+      return responder_(action === 'loaddirector' ? respuestaDirectores_(obtenerDirectoresConfig_()) : guardarDirector_(body));
     }
 
     if (action === 'saveasisperiodos') return responder_(guardarAsistenciaPeriodos_(body));

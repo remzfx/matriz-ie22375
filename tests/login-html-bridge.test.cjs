@@ -8,6 +8,7 @@ function backend() {
   const s=studentsFixture();s.c.Date={now:()=>1800000000000};
   const props=s.c.PropertiesService.getScriptProperties();
   props.setProperty('IE22375_ADMIN_PASS','synthetic-login-value');props.setProperty('IE22375_PIP_PASS','synthetic-login-value');
+  s.tables.get('ConfigSistema').rows.push(['DIRECTOR_ACCESOS',1000,JSON.stringify([{user:'director-demo',nombre:'Synthetic Director',activo:true,passHash:s.c.hashDirectorPass_('director-demo','synthetic-director-password')}])]);
   s.docentes[0].pass='synthetic-login-value';s.tables.get('DocentesAcceso').rows[1][2]=JSON.stringify(s.docentes);s.cacheEntries.clear();
   return s;
 }
@@ -59,7 +60,7 @@ test('credentials never appear in iframe URL or storage; only exact postMessage 
   assert.doesNotMatch(read('login-bridge.js'),/localStorage|sessionStorage|postMessage\([^\n]*['"]\*['"]/);
   assert.doesNotMatch(s.server.c.loginBridgeFrame_.toString(),/localStorage|sessionStorage|['"]\*['"]/);
 });
-for(const [role,user,password] of [['admin','admin','synthetic-login-value'],['docente','test-primary','synthetic-login-value'],['auxiliar','auxiliar','synthetic-aux-password'],['pip','pip','synthetic-login-value']])test(role+': bridge returns exactly responderLogin_ model and signed authorization',async()=>{
+for(const [role,user,password] of [['admin','admin','synthetic-login-value'],['director','director-demo','synthetic-director-password'],['docente','test-primary','synthetic-login-value'],['auxiliar','auxiliar','synthetic-aux-password'],['pip','pip','synthetic-login-value']])test(role+': bridge returns exactly responderLogin_ model and signed authorization',async()=>{
   const s=bridgeFixture();s.start();const body={tipo:role,usuario:user,password};
   const expected=clone(s.server.c.responderLogin_(body)),actual=await s.api.login(role,user,password);
   assert.deepEqual(actual,expected);assert.equal(actual.role,role);assert.equal(actual.tokenExp,1800000000000+12*60*60*1000);

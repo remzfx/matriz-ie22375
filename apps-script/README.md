@@ -94,6 +94,7 @@ Además, en **Configuración del proyecto → Propiedades de la secuencia de com
 - `IE22375_ADMIN_PASS`: contraseña vigente del rol Admin. No escribir su valor en el repositorio.
 - `IE22375_PIP_PASS`: contraseña privada de Innovación, validada en servidor. No hay fallback al login local.
 - Auxiliar: configurar cuentas y niveles en **Admin → Auxiliares**. `IE22375_AUXILIAR_PASS` queda únicamente como origen opcional para la migración explícita de la cuenta anterior; por sí sola ya no permite iniciar sesión. Seguir [la guía de permisos y migración](auxiliares-niveles.md).
+- Director: configurar usuario, nombre y contraseña hash en **Admin → Director** (`DIRECTOR_ACCESOS` en `ConfigSistema`). Al cambiar el director o actualizar sus credenciales, las sesiones anteriores quedan revocadas automáticamente.
 
 El backend crea automáticamente `IE22375_TOKEN_SECRET` la primera vez que emite un token. Si ya existe,
 no debe reemplazarse: cambiarlo invalida inmediatamente todas las sesiones firmadas.

@@ -274,6 +274,145 @@ test('Hub exposes independent Primaria and Secundaria Anexo 3 external links by 
   assert.equal(el('modulos').innerHTML.includes('synthetic-token'),false);
 });
 
+test('Director account managed from Admin → Director (ConfigSistema hashed) logs into exclusive Anexo 3 panel, supports user/name/password rotation with token revocation and denies academic endpoints',async()=>{
+  const indexHtml=read('index.html');
+  const adminHtml=read('admin.html');
+  assert.match(indexHtml,/<option value="director">Director<\/option>/);
+  assert.match(indexHtml,/Panel de Dirección — Fichas del Estudiante \(Anexo N° 3\)/);
+  assert.match(indexHtml,/>Cerrar sesión<\/button>/);
+  assert.match(indexHtml,/>[\s]*Ficha del Estudiante — Primaria[\s]*<\/button>/);
+  assert.match(indexHtml,/>[\s]*Ficha del Estudiante — Secundaria[\s]*<\/button>/);
+  const viewDirBlock=indexHtml.slice(indexHtml.indexOf('<div id="viewDirector"'),indexHtml.indexOf('<script>',indexHtml.indexOf('<div id="viewDirector"')));
+  assert.doesNotMatch(viewDirBlock,/registro\.html|admin\.html|auxiliar\.html|primaria\.html|secundaria\.html|aula_innovacion\.html|photochecks\.html/i);
+  assert.match(indexHtml,/<iframe id="iframeDirectorAnexo3"[^>]*class="[^"]*border-0[^"]*"[^>]*style="height:82vh"[^>]*loading="lazy"/);
+  assert.match(indexHtml,/const URL_PRIMARIA\s*=\s*ANEXO3_PRIMARIA_URL;/);
+  assert.match(indexHtml,/const URL_SECUNDARIA\s*=\s*ANEXO3_SECUNDARIA_URL;/);
+  assert.match(adminHtml,/id="tab-director"/);
+  assert.match(adminHtml,/<script src="director-admin\.js"><\/script>/);
+
+  const s=fixture('primaria');
+
+  // Non-admin cannot load or save Director accounts
+  assert.equal(s.server.post({action:'loaddirector',token:s.server.primary}).ok,false);
+  assert.equal(s.server.post({action:'savedirector',token:s.server.primary,version:0,director:{user:'dir1',nombre:'Dir 1',password:'pass1',activo:true}}).ok,false);
+
+  // Admin creates initial Director account in ConfigSistema (hashed, never plain password)
+  const initialLoad=s.server.post({action:'loaddirector',token:s.server.admin});
+  assert.equal(initialLoad.ok,true);
+  assert.deepEqual(Array.from(initialLoad.directores),[]);
+
+  const created=s.server.post({action:'savedirector',token:s.server.admin,version:initialLoad.version,director:{user:'dir.santarosa',nombre:'Mag. Director Actual',password:'synthetic-dir-pass-1',activo:true}});
+  assert.equal(created.ok,true);
+  assert.equal(created.directores.length,1);
+  assert.equal(created.directores[0].user,'dir.santarosa');
+  assert.equal(created.directores[0].nombre,'Mag. Director Actual');
+  assert.doesNotMatch(JSON.stringify(created),/synthetic-dir-pass-1|passHash|password/);
+  const storedConfig=s.server.c.obtenerDirectoresConfig_();
+  assert.equal(storedConfig.directores.length,1);
+  assert.ok(storedConfig.directores[0].passHash);
+  assert.equal(storedConfig.directores[0].password,undefined);
+
+  // Reserved users 'admin' and 'pip' rejected; CAS conflict rejected
+  assert.equal(s.server.post({action:'savedirector',token:s.server.admin,version:created.version,director:{user:'admin',nombre:'Invalid',password:'synthetic',activo:true}}).ok,false);
+  assert.equal(s.server.post({action:'savedirector',token:s.server.admin,version:0,director:{user:'dir.santarosa',nombre:'Stale',password:'synthetic',activo:true}}).ok,false);
+
+  // Invalid password rejected
+  assert.equal(s.server.post({action:'login',tipo:'director',usuario:'dir.santarosa',password:'wrong-pass'}).ok,false);
+
+  const els={};
+  const makeEl=id=>{
+    if(!els[id]){
+      const classes=new Set(['viewHub','viewDirector','loginErr','avisoDirectorPlaceholder'].includes(id)?['hidden']:[]);
+      const attrs=new Map();
+      els[id]={
+        value:id==='inpTipo'?'director':id==='inpDocUser'?'dir.santarosa':id==='inpPass'?'synthetic-dir-pass-1':'',
+        readOnly:false,checked:false,textContent:'',innerHTML:'',className:'',
+        classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),toggle:(c,force)=>force===undefined?(classes.has(c)?classes.delete(c):classes.add(c)):(force?classes.add(c):classes.delete(c)),contains:c=>classes.has(c)},
+        setAttribute:(k,v)=>attrs.set(k,String(v)),getAttribute:k=>attrs.has(k)?attrs.get(k):null,removeAttribute:k=>attrs.delete(k)
+      };
+    }
+    return els[id];
+  };
+  const stored=new Map(),local=new Map();
+  const ctx=vm.createContext({
+    window:{location:{href:''}},document:{getElementById:makeEl,readyState:'complete',addEventListener(){}},
+    sessionStorage:{getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)},
+    localStorage:{getItem:k=>local.get(k)||null,setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},
+    fetch:async(url,options)=>{const data=s.server.post(JSON.parse(options.body));return {ok:true,status:200,text:async()=>JSON.stringify(data),json:async()=>data};},
+    AbortController:class{abort(){}},setTimeout:()=>1,clearTimeout(){},performance:{now:()=>0},console:{info(){}},atob
+  });
+  new vm.Script([...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1]).runInContext(ctx);
+
+  // User input stays editable for custom Director usernames/DNIs
+  ctx.onTipoChange();
+  assert.equal(makeEl('inpDocUser').readOnly,false);
+  assert.equal(makeEl('inpDocUser').value,'dir.santarosa');
+
+  await ctx.intentarLogin();
+  const ses=ctx.getSession();
+  assert.ok(ses);
+  assert.equal(ses.role,'director');
+  assert.equal(ses.user,'dir.santarosa');
+  assert.equal(ses.label,'Mag. Director Actual');
+  assert.equal(makeEl('lblNombreDirector').textContent,'Mag. Director Actual');
+  assert.equal(Array.from(ctx.modsDe(ses)).length,0);
+  assert.ok(s.server.c.validarToken_(ses.token,'director'));
+
+  // Director view visible; Login and Hub views hidden
+  assert.equal(makeEl('viewDirector').classList.contains('hidden'),false);
+  assert.equal(makeEl('viewLogin').classList.contains('hidden'),true);
+  assert.equal(makeEl('viewHub').classList.contains('hidden'),true);
+
+  // Primaria loaded initially and switches cleanly to Secundaria
+  const priSrc=makeEl('iframeDirectorAnexo3').getAttribute('src');
+  assert.match(priSrc,/^https:\/\/script\.google\.com\/macros\/s\//);
+  ctx.cambiarModuloDirector('secundaria');
+  const secSrc=makeEl('iframeDirectorAnexo3').getAttribute('src');
+  assert.notEqual(secSrc,priSrc);
+  assert.match(secSrc,/^https:\/\/script\.google\.com\/macros\/s\//);
+
+  // Director token has zero privileges on protected academic/student/admin endpoints
+  assert.equal(s.server.post({action:'loadstudents',token:ses.token}).ok,false);
+  assert.equal(s.server.post({action:'loadnotas2',token:ses.token,nivel:'primaria',bimestre:'I',grado:1,seccion:'Única',area:'Comunicación'}).ok,false);
+  assert.equal(s.server.post({action:'loaddirector',token:ses.token}).ok,false);
+
+  // Admin edits Director name/password via director-admin.js: keeps hash when password empty, rotates hash and revokes previous token when changed
+  const dirEls=new Map(),dirEl=id=>{if(!dirEls.has(id))dirEls.set(id,{value:'',checked:id==='dirActivo',readOnly:false,disabled:false,textContent:'',innerHTML:''});return dirEls.get(id);};
+  const dirCtx=vm.createContext({
+    document:{getElementById:dirEl},confirm:()=>true,CLOUD_API_URL:'synthetic',tokenSesionAdmin:()=>s.server.admin,
+    IEStudents:{fetchJSON:async(u,o)=>s.server.post(JSON.parse(o.body))}
+  });
+  new vm.Script(read('director-admin.js')).runInContext(dirCtx);
+  await dirCtx.cargarDirectores();
+  assert.match(dirEl('dirLista').innerHTML,/Mag\. Director Actual/);
+
+  // Edit existing director keeping password blank -> preserves previous password, updates name, revokes old token
+  dirCtx.editarDirector(encodeURIComponent('dir.santarosa'));
+  assert.equal(dirEl('dirUser').readOnly,true);
+  dirEl('dirNombre').value='Mag. Nuevo Director 2027';
+  dirEl('dirPassword').value='';
+  await dirCtx.guardarDirectorAdmin();
+  assert.equal(s.server.c.validarToken_(ses.token,'director'),null);
+  const reloginSamePass=s.server.post({action:'login',tipo:'director',usuario:'dir.santarosa',password:'synthetic-dir-pass-1'});
+  assert.equal(reloginSamePass.ok,true);
+  assert.equal(reloginSamePass.label,'Mag. Nuevo Director 2027');
+
+  // Rotate password -> old password fails, new password succeeds
+  dirCtx.editarDirector(encodeURIComponent('dir.santarosa'));
+  dirEl('dirPassword').value='synthetic-dir-pass-2';
+  await dirCtx.guardarDirectorAdmin();
+  assert.equal(s.server.post({action:'login',tipo:'director',usuario:'dir.santarosa',password:'synthetic-dir-pass-1'}).ok,false);
+  assert.equal(s.server.post({action:'login',tipo:'director',usuario:'dir.santarosa',password:'synthetic-dir-pass-2'}).ok,true);
+
+  // Logout hides Director panel, clears iframe src and returns to Login
+  ctx.cerrarSesion();
+  assert.equal(ctx.getSession(),null);
+  assert.equal(makeEl('viewDirector').classList.contains('hidden'),true);
+  assert.equal(makeEl('viewHub').classList.contains('hidden'),true);
+  assert.equal(makeEl('viewLogin').classList.contains('hidden'),false);
+  assert.equal(makeEl('iframeDirectorAnexo3').getAttribute('src'),null);
+});
+
 test('Explicit auxiliary revocation preserves pending attendance and removes both session copies',async()=>{
   const s=fixture('primaria');await s.context.intentarLogin();await s.context.ensureBD();
   s.local.set('ie22375_session_v1',s.stored.get('ie22375_session_v1'));
